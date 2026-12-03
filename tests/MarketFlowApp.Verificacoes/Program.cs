@@ -120,12 +120,19 @@ static async Task ValidarAutenticacao()
 {
     var fake = new FakeUsuarioRepository();
     var autenticacao = new AutenticacaoService(fake);
-    const string senha = "Senha de exemplo!";
+    const string senha = "A1b2c3";
+    Afirmar(await autenticacao.PrimeiroAcessoAsync(), "Banco vazio oferece o primeiro acesso");
     await RejeitarTarefaAsync<ArgumentException>(() => autenticacao.PrepararAdministradorAsync("prof", "curta"));
-    await autenticacao.PrepararAdministradorAsync(" PROF ", senha);
-    await RejeitarTarefaAsync<InvalidOperationException>(() => autenticacao.PrepararAdministradorAsync("outro", senha));
+    var preparada = await autenticacao.PrepararAdministradorAsync(" PROF ", senha);
+    Afirmar(preparada is { Id: > 0, Username: "prof", Perfil: PerfilUsuario.Administrador },
+        "Cadastro inicial devolve a sessão com ID persistido");
+    Afirmar(!await autenticacao.PrimeiroAcessoAsync(), "Conta existente volta ao login normal");
+    Afirmar(await autenticacao.PrepararAdministradorAsync("outro", senha) is null,
+        "Cadastro simultâneo não cria outro administrador");
     Afirmar(await autenticacao.EntrarAsync("prof", "senha incorreta") is null, "Rejeição de senha");
     var admin = await autenticacao.EntrarAsync("Prof", senha) ?? throw new Exception("Administrador ausente.");
+    Afirmar(admin == preparada, "Sessão inicial corresponde ao login posterior");
+    await RejeitarTarefaAsync<ArgumentException>(() => autenticacao.CriarAsync(admin, "caixa", "curta", PerfilUsuario.Caixa));
     await autenticacao.CriarAsync(admin, "caixa", senha, PerfilUsuario.Caixa);
     var credencialAdmin = await fake.BuscarAsync("prof");
     var credencialCaixa = await fake.BuscarAsync("caixa");

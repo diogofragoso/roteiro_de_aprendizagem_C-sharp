@@ -10,6 +10,12 @@ public sealed class UsuarioRepository : IUsuarioRepository
 
     public UsuarioRepository(MySqlDataSource banco) => _banco = banco;
 
+    public async Task<bool> ExistemUsuariosAsync()
+    {
+        await using var conexao = await _banco.OpenConnectionAsync();
+        return await ExistemUsuariosAsync(conexao);
+    }
+
     public async Task<Usuario?> BuscarAsync(string username)
     {
         await using var conexao = await _banco.OpenConnectionAsync();
@@ -31,7 +37,7 @@ public sealed class UsuarioRepository : IUsuarioRepository
         await InserirAsync(conexao, usuario);
     }
 
-    public async Task CriarPrimeiroAdministradorAsync(Usuario usuario)
+    public async Task<int?> TentarCriarPrimeiroAdministradorAsync(Usuario usuario)
     {
         if (usuario.Perfil != PerfilUsuario.Administrador)
             throw new ArgumentException("A primeira conta deve ser de administrador.");
@@ -41,10 +47,9 @@ public sealed class UsuarioRepository : IUsuarioRepository
         await BloqueioNomeado.AdquirirAsync(conexao, chave);
         try
         {
-            await using var consulta = new MySqlCommand("SELECT EXISTS(SELECT 1 FROM usuario)", conexao);
-            if (Convert.ToBoolean(await consulta.ExecuteScalarAsync()))
-                throw new InvalidOperationException("A preparação exige a tabela de usuários vazia.");
-            await InserirAsync(conexao, usuario);
+            if (await ExistemUsuariosAsync(conexao))
+                return null;
+            return await InserirAsync(conexao, usuario);
         }
         finally
         {
@@ -62,7 +67,13 @@ public sealed class UsuarioRepository : IUsuarioRepository
         await cmd.ExecuteNonQueryAsync();
     }
 
-    private static async Task InserirAsync(MySqlConnection conexao, Usuario usuario)
+    private static async Task<bool> ExistemUsuariosAsync(MySqlConnection conexao)
+    {
+        await using var cmd = new MySqlCommand("SELECT EXISTS(SELECT 1 FROM usuario)", conexao);
+        return Convert.ToBoolean(await cmd.ExecuteScalarAsync());
+    }
+
+    private static async Task<int> InserirAsync(MySqlConnection conexao, Usuario usuario)
     {
         await using var cmd = new MySqlCommand("""
             INSERT INTO usuario(username, senha_hash, perfil) VALUES (@username, @hash, @perfil)
@@ -71,5 +82,6 @@ public sealed class UsuarioRepository : IUsuarioRepository
         cmd.Parameters.AddWithValue("hash", usuario.SenhaHash);
         cmd.Parameters.AddWithValue("perfil", usuario.Perfil.ToString());
         await cmd.ExecuteNonQueryAsync();
+        return checked((int)cmd.LastInsertedId);
     }
 }

@@ -175,8 +175,8 @@ Use valores definidos no código; leitura do teclado será praticada na aula 02.
 | A14.03 | Construtor explícito e sealed | Localize a injeção no construtor de AutenticacaoService e explique sealed em Usuario. | Identifica o contrato recebido e o efeito de impedir herança da entidade. |
 | A14.04 | SQL parametrizado e leitura | Localize o parâmetro de username; teste username contendo apóstrofo na consulta de login. | Texto é dado, não comando SQL; não há concatenação; tentativa inexistente é recusada. |
 | A14.05 | Hash, salt e verificação | Em exercício local com PasswordHasher, gere duas representações da mesma senha fictícia e verifique senha correta/incorreta. Registre apenas igualdade/desigualdade e resultados. | Representações diferem e ambas verificam a senha correta; incorreta falha; explica por que não há descriptografia. |
-| A14.06 | Rehash e política de senha | Explique os três resultados de verificação, identifique o ramo de rehash e teste criação com 11 e 12 caracteres. | 11 é recusado, 12 atende ao tamanho; atualização ocorre no ramo indicado; não afirma ter provocado rehash sem fazê-lo. |
-| A14.07 | Preparação e normalização | Prepare admin em tabela vazia, remova argumento e faça login com username em outra capitalização; tente preparar novamente. | Nova preparação é recusada; login normal funciona; username é normalizado e senha não recebe `Trim`. |
+| A14.06 | Rehash e política de senha | Explique os três resultados de verificação, identifique o ramo de rehash e teste criação com 5 e 6 caracteres. | 5 é recusado, 6 atende ao tamanho; atualização ocorre no ramo indicado; não afirma ter provocado rehash sem fazê-lo. |
+| A14.07 | Primeiro acesso e normalização | Abra a aplicação com o banco vazio, teste senhas diferentes e crie o administrador. Reabra e use o username em outra capitalização. | O cadastro devolve uma sessão, a segunda abertura mostra Entrar e o username é normalizado sem alterar a senha. |
 | A14.08 | Evento, retorno e limpeza | Ligue serviço ao login; teste sucesso, senha incorreta e usuário inexistente. | Só sucesso produz sessão/DialogResult OK; duas recusas têm mensagem genérica; senha é limpa e botão reabilitado. |
 
 <a id="aula-15"></a>
@@ -302,7 +302,7 @@ Realize os testes em ambiente didático preparado pelo professor. Use o [roteiro
 | --- | --- | --- | --- |
 | A24.01 | Reuso e composição | Construa formulário usando CriarAsync já existente e conecte-o ao menu administrativo. | View não duplica hash/SQL; serviço e sessão são recebidos por construtor. |
 | A24.02 | Username e unicidade | Teste tamanhos 2/3/50/51, acentos, ponto permitido e repetição em maiúsculas de username existente. | Respeita tamanho/caracteres; normalização não cria conta duplicada. |
-| A24.03 | Senha, limites e espaços | Teste 11/12/128/129 caracteres e senha fictícia com espaços externos; confirme login sem recorte. | Só tamanhos permitidos cadastram; senha é preservada como digitada e não aparece nas evidências. |
+| A24.03 | Senha, limites e espaços | Teste 5/6/128/129 caracteres e senha fictícia com espaços externos; confirme login sem recorte. | Só tamanhos permitidos cadastram; senha é preservada como digitada e não aparece nas evidências. |
 | A24.04 | Enum, ComboBox e perfil inválido | Use DropDownList com Enum.GetValues; tente perfil inválido diretamente no serviço em exercício acompanhado. | UI não aceita texto livre; serviço também rejeita valor fora do enum. |
 | A24.05 | Permissão e fluxo completo | Admin cria caixa; novo caixa entra e tenta criar usuário pelo serviço; teste duplicidade na UI. | Perfil correto abre; caixa não cria conta; falha não é apresentada como sucesso e permite correção. |
 | A24.06 | Sessão e limites de escopo | Explique por que sair renova a sessão e descreva política que faltaria para revogação imediata ou recuperação de senha. | Distingue implementação atual de evolução; não afirma que revogação já existe. |

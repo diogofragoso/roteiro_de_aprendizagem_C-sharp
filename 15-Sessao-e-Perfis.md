@@ -166,14 +166,14 @@ internal static class Program
 
             if (args.Contains("--preparar-admin"))
             {
-                using var preparacao = new FormLogin(banco, autenticacao, prepararAdmin: true);
+                using var preparacao = new FormLogin(autenticacao, apenasPreparacao: true);
                 preparacao.ShowDialog();
                 return;
             }
 
             while (true)
             {
-                using var login = new FormLogin(banco, autenticacao);
+                using var login = new FormLogin(autenticacao);
                 if (login.ShowDialog() != DialogResult.OK || login.SessaoAutenticada is not { } sessao)
                     return; // Fechou o Login pelo X -> encerra o programa limpo!
 

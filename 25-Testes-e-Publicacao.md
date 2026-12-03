@@ -61,6 +61,8 @@ internal sealed class FakeUsuarioRepository : IUsuarioRepository
 {
     private readonly Dictionary<string, Usuario> _usuarios = new(StringComparer.Ordinal);
 
+    public Task<bool> ExistemUsuariosAsync() => Task.FromResult(_usuarios.Count > 0);
+
     public Task<Usuario?> BuscarAsync(string username) =>
         Task.FromResult(_usuarios.GetValueOrDefault(username));
 
@@ -71,11 +73,12 @@ internal sealed class FakeUsuarioRepository : IUsuarioRepository
         return Task.CompletedTask;
     }
 
-    public Task CriarPrimeiroAdministradorAsync(Usuario usuario)
+    public async Task<int?> TentarCriarPrimeiroAdministradorAsync(Usuario usuario)
     {
         if (_usuarios.Count > 0)
-            throw new InvalidOperationException("Já existe um usuário.");
-        return CriarAsync(usuario);
+            return null;
+        await CriarAsync(usuario);
+        return _usuarios[usuario.Username].Id;
     }
 
     public Task AtualizarHashAsync(Usuario usuario)
@@ -300,12 +303,19 @@ static async Task ValidarAutenticacao()
 {
     var fake = new FakeUsuarioRepository();
     var autenticacao = new AutenticacaoService(fake);
-    const string senha = "Senha de exemplo!";
+    const string senha = "A1b2c3";
+    Afirmar(await autenticacao.PrimeiroAcessoAsync(), "Banco vazio oferece o primeiro acesso");
     await RejeitarTarefaAsync<ArgumentException>(() => autenticacao.PrepararAdministradorAsync("prof", "curta"));
-    await autenticacao.PrepararAdministradorAsync(" PROF ", senha);
-    await RejeitarTarefaAsync<InvalidOperationException>(() => autenticacao.PrepararAdministradorAsync("outro", senha));
+    var preparada = await autenticacao.PrepararAdministradorAsync(" PROF ", senha);
+    Afirmar(preparada is { Id: > 0, Username: "prof", Perfil: PerfilUsuario.Administrador },
+        "Cadastro inicial devolve a sessão com ID persistido");
+    Afirmar(!await autenticacao.PrimeiroAcessoAsync(), "Conta existente volta ao login normal");
+    Afirmar(await autenticacao.PrepararAdministradorAsync("outro", senha) is null,
+        "Cadastro simultâneo não cria outro administrador");
     Afirmar(await autenticacao.EntrarAsync("prof", "senha incorreta") is null, "Rejeição de senha");
     var admin = await autenticacao.EntrarAsync("Prof", senha) ?? throw new Exception("Administrador ausente.");
+    Afirmar(admin == preparada, "Sessão inicial corresponde ao login posterior");
+    await RejeitarTarefaAsync<ArgumentException>(() => autenticacao.CriarAsync(admin, "caixa", "curta", PerfilUsuario.Caixa));
     await autenticacao.CriarAsync(admin, "caixa", senha, PerfilUsuario.Caixa);
     var credencialAdmin = await fake.BuscarAsync("prof");
     var credencialCaixa = await fake.BuscarAsync("caixa");
@@ -390,7 +400,10 @@ static void ValidarConstrutoresDosFormularios()
             using var usuarios = new FormUsuarios();
             Afirmar(login.AcceptButton is not null && caixa.Controls.ContainsKey("pnlEdicao"), "Controles do Designer");
         }
-        catch (Exception ex) { falha = ex; }
+        catch (Exception ex)
+        {
+            falha = ex;
+        }
     });
     thread.SetApartmentState(ApartmentState.STA);
     thread.Start();
@@ -401,21 +414,33 @@ static void ValidarConstrutoresDosFormularios()
 
 static async Task RejeitarEntradasAsync(IEnumerable<Action> acoes)
 {
-    foreach (var acao in acoes) await RejeitarAsync<ArgumentException>(acao);
+    foreach (var acao in acoes)
+        await RejeitarAsync<ArgumentException>(acao);
 }
 
-static Task RejeitarAsync<T>(Action acao) where T : Exception => RejeitarTarefaAsync<T>(() => { acao(); return Task.CompletedTask; });
+static Task RejeitarAsync<T>(Action acao) where T : Exception => RejeitarTarefaAsync<T>(() =>
+{
+    acao();
+    return Task.CompletedTask;
+});
 
 static async Task RejeitarTarefaAsync<T>(Func<Task> acao) where T : Exception
 {
-    try { await acao(); }
-    catch (T) { return; }
+    try
+    {
+        await acao();
+    }
+    catch (T)
+    {
+        return;
+    }
     throw new InvalidOperationException($"Era esperada uma exceção {typeof(T).Name}.");
 }
 
 static void Afirmar(bool condicao, string descricao)
 {
-    if (!condicao) throw new InvalidOperationException($"Verificação falhou: {descricao}.");
+    if (!condicao)
+        throw new InvalidOperationException($"Verificação falhou: {descricao}.");
 }
 ```
 

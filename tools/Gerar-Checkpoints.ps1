@@ -125,6 +125,16 @@ function Escrever-Sql([string]$arquivo) {
 function Limitar-Tela([string]$nome, [string[]]$ocultos, [switch]$somenteSair) {
     $arq = "Views/$nome.Designer.cs"
     $designer = Fonte $arq
+    if ($nome -eq 'FormLogin') {
+        $ocultos += 'pnlConfirmacao'
+        $designer = $designer.Replace('ClientSize = new Size(464, 356)', 'ClientSize = new Size(464, 288)')
+        $designer = $designer.Replace('new Point(24, 225)', 'new Point(24, 157)')
+        $designer = $designer.Replace('new Point(222, 225)', 'new Point(222, 157)')
+        $designer = $designer.Replace('new Point(24, 276)', 'new Point(24, 208)')
+        $designer = $designer.Replace('btnEntrar.TabIndex = 5;', 'btnEntrar.TabIndex = 4;')
+        $designer = $designer.Replace('btnTestarConexao.TabIndex = 6;', 'btnTestarConexao.TabIndex = 5;')
+        $designer = $designer.Replace('lblStatusConexao.TabIndex = 7;', 'lblStatusConexao.TabIndex = 6;')
+    }
     foreach ($controle in $ocultos) {
         $linha = '        {0}.Name = "{0}";' -f $controle
         if (-not $designer.Contains($linha)) { throw "Controle ausente: $controle" }
@@ -216,24 +226,16 @@ public class ConsultaProdutosService(IConsultaProdutos produtos)
     if ($n -lt 9) {
         if ($n -eq 8) {
             foreach ($arquivo in @('Infrastructure/ConfiguracaoBanco.cs','Infrastructure/BancoDados.cs',
-                    'Views/Helpers/ExecutorSeguroUi.cs','appsettings.example.json','Views/FormLogin.Designer.cs')) {
+                    'Views/Helpers/ExecutorSeguroUi.cs','appsettings.example.json')) {
                 Copiar $arquivo
             }
-            $login = Fonte 'Views/FormLogin.cs'
-            $login = [regex]::Replace($login, '(?m)^using MarketFlowApp\.(Models\.Dtos|Services);\n', '')
-            $login = [regex]::Replace($login, '(?ms)^    private readonly AutenticacaoService.*?(?=^    private async void FormLogin_Shown)', @'
-    public FormLogin() => InitializeComponent();
-
-    public FormLogin(MySqlDataSource banco) : this() => _banco = banco;
-
-
-'@)
-            $login = [regex]::Replace($login, '(?ms)^    private async void btnEntrar_Click.*\z', @'
-    private void btnEntrar_Click(object? sender, EventArgs e) =>
-        MessageBox.Show(this, "Autenticação será ligada na Aula 14.");
-}
-'@)
-            Escrever 'Views/FormLogin.cs' $login
+            Limitar-Tela 'FormLogin' @()
+            $capitulo = [IO.File]::ReadAllText((Join-Path $repo '13-Conectando-Banco-Dados.md'))
+            $cerca = ([string][char]96) * 3
+            $padrao = '(?ms)^### Arquivo 4: [^\r\n]*\r?\n.*?^' + $cerca + 'csharp\r?\n(.*?)^' + $cerca
+            $trecho = [regex]::Match($capitulo, $padrao)
+            if (!$trecho.Success) { throw 'Código de FormLogin da Aula 13 não encontrado.' }
+            Escrever 'Views/FormLogin.cs' $trecho.Groups[1].Value
         } else {
             Limitar-Tela 'FormLogin' @('btnTestarConexao','lblStatusConexao')
             if ($n -eq 5) {

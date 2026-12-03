@@ -30,11 +30,14 @@ internal static class VerificacaoMariaDb
         var vendaService = new VendaService(vendas, produtos);
         string senha = Guid.NewGuid().ToString("N");
 
+        Checar(await autenticacao.PrimeiroAcessoAsync(), "Detecta tabela vazia no primeiro acesso");
         var primeiros = await Task.WhenAll(
-            TentarPrepararAdminAsync(autenticacao, "verify.adm1", senha),
-            TentarPrepararAdminAsync(autenticacao, "verify.adm2", senha));
-        Checar(primeiros.Count(primeiro => primeiro) == 1, "Somente um administrador inicial em concorrência");
-        var admin = await EntrarAsync(autenticacao, primeiros[0] ? "verify.adm1" : "verify.adm2", senha);
+            autenticacao.PrepararAdministradorAsync("verify.adm1", senha),
+            autenticacao.PrepararAdministradorAsync("verify.adm2", senha));
+        Checar(primeiros.Count(primeiro => primeiro is not null) == 1, "Somente um administrador inicial em concorrência");
+        var admin = primeiros.OfType<SessaoUsuario>().Single();
+        Checar(!await autenticacao.PrimeiroAcessoAsync() && await EntrarAsync(autenticacao, admin.Username, senha) == admin,
+            "Sessão inicial usa o ID persistido e permite login posterior");
         await autenticacao.CriarAsync(admin, "verify.caixa", senha, PerfilUsuario.Caixa);
         await autenticacao.CriarAsync(admin, "verify.caixa2", senha, PerfilUsuario.Caixa);
         var caixa = await EntrarAsync(autenticacao, "verify.caixa", senha);
@@ -118,19 +121,6 @@ internal static class VerificacaoMariaDb
         Checar(await leitor.ReadAsync() && leitor.GetInt64(0) == 0 && leitor.GetInt64(1) == 0
             && leitor.GetInt64(2) == 0 && (await BuscarAsync(produtos, codigo)).Estoque == 1,
             "Rollback de venda após gravação do cabeçalho, item e baixa");
-    }
-
-    private static async Task<bool> TentarPrepararAdminAsync(AutenticacaoService autenticacao, string username, string senha)
-    {
-        try
-        {
-            await autenticacao.PrepararAdministradorAsync(username, senha);
-            return true;
-        }
-        catch (InvalidOperationException ex) when (ex.Message == "A preparação exige a tabela de usuários vazia.")
-        {
-            return false;
-        }
     }
 
     private static async Task<SessaoUsuario> EntrarAsync(AutenticacaoService autenticacao, string username, string senha) =>

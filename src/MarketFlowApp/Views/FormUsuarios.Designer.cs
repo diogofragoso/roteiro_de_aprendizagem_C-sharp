@@ -40,7 +40,7 @@ partial class FormUsuarios
         lblNovaSenha.Location = new Point(24, 88);
         lblNovaSenha.Size = new Size(416, 26);
         lblNovaSenha.TabIndex = 2;
-        lblNovaSenha.Text = "Senha (12 a 128 caracteres)";
+        lblNovaSenha.Text = "Senha (6 a 128 caracteres)";
 
         // txtNovaSenha
         txtNovaSenha.Name = "txtNovaSenha";

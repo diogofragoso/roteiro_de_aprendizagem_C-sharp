@@ -15,7 +15,7 @@
 
 ## 1. O Poder da Arquitetura em Camadas + `ComboBox` Vinculado a `Enum` (`A24.01` e `A24.04`)
 
-Repare como **`FormUsuarios.cs` tem apenas 36 linhas!** Toda a lógica crítica — exigir administrador, normalizar `username`, validar 12 a 128 caracteres sem `Trim()`, verificar `Enum.IsDefined`, gerar **Hash + Salt** com `PasswordHasher<string>` e executar `INSERT` parametrizado — já foi construída e testada na Aula 14 dentro de `AutenticacaoService.CriarAsync`!
+Repare como **`FormUsuarios.cs` tem apenas 36 linhas!** Toda a lógica crítica — exigir administrador, normalizar `username`, validar 6 a 128 caracteres sem `Trim()`, verificar `Enum.IsDefined`, gerar **Hash + Salt** com `PasswordHasher<string>` e executar `INSERT` parametrizado — já foi construída e testada na Aula 14 dentro de `AutenticacaoService.CriarAsync`!
 
 - **`DropDownStyle = ComboBoxStyle.DropDownList`:** impede digitação livre de perfis inventados na tela.
 - **`cmbPerfil.DataSource = Enum.GetValues<PerfilUsuario>();`:** preenche automaticamente as opções `Administrador` e `Caixa` direto do `enum`.
@@ -38,7 +38,7 @@ Repare como **`FormUsuarios.cs` tem apenas 36 linhas!** Toda a lógica crítica 
 | --- | --- | --- | --- |
 | `Label` | `lblNovoUsuario` | `Location = 24; 21`; `Size = 150; 26`; `AutoSize = False`; `Text = Usuário`; `TabIndex = 0` | *(nenhum)* |
 | `TextBox` | `txtNovoUsuario` | `Location = 24; 47`; `Size = 416; 28`; `MaxLength = 50`; `TabIndex = 1` | *(nenhum)* |
-| `Label` | `lblNovaSenha` | `Location = 24; 88`; `Size = 416; 26`; `AutoSize = False`; `Text = Senha (12 a 128 caracteres)`; `TabIndex = 2` | *(nenhum)* |
+| `Label` | `lblNovaSenha` | `Location = 24; 88`; `Size = 416; 26`; `AutoSize = False`; `Text = Senha (6 a 128 caracteres)`; `TabIndex = 2` | *(nenhum)* |
 | `TextBox` | `txtNovaSenha` | `Location = 24; 114`; `Size = 416; 28`; `MaxLength = 128`; `UseSystemPasswordChar = True`; `TabIndex = 3` | *(nenhum)* |
 | `Label` | `lblPerfil` | `Location = 24; 155`; `Size = 150; 26`; `AutoSize = False`; `Text = Perfil`; `TabIndex = 4` | *(nenhum)* |
 | `ComboBox` | `cmbPerfil` | `Location = 24; 181`; `Size = 416; 29`; `DropDownStyle = DropDownList`; `TabIndex = 5` | *(nenhum)* |
@@ -170,14 +170,14 @@ internal static class Program
 
             if (args.Contains("--preparar-admin"))
             {
-                using var preparacao = new FormLogin(banco, autenticacao, prepararAdmin: true);
+                using var preparacao = new FormLogin(autenticacao, apenasPreparacao: true);
                 preparacao.ShowDialog();
                 return;
             }
 
             while (true)
             {
-                using var login = new FormLogin(banco, autenticacao);
+                using var login = new FormLogin(autenticacao);
                 if (login.ShowDialog() != DialogResult.OK || login.SessaoAutenticada is not { } sessao)
                     return;
 
@@ -213,7 +213,7 @@ internal static class Program
 
 1. **Fronteiras de `username` e `senha` (`A24.02`–`A24.03`):**
    - Teste **cadastro** com 2 caracteres, com acento (`joão`) e com uma versão maiúscula de um usuário já cadastrado → recusados (duplicado devolve mensagem amigável do erro `1062` preservando `txtNovoUsuario` para correção!).
-   - Teste senha de 11 caracteres (recusada) e senha de 12+ caracteres contendo espaços nas pontas (cadastrada e validada exatamente com os espaços preservados!).
+   - Teste senha de 5 caracteres (recusada) e senha de 6 ou mais caracteres contendo espaços nas pontas (cadastrada e validada exatamente com os espaços preservados!).
 2. **Fluxo completo por perfil (`A24.05`):** cadastre uma nova conta `Caixa`, clique em **Trocar usuário**, entre com a conta criada e confirme que abre `FormCaixa` (e que chamar `autenticacao.CriarAsync` com sessão de `Caixa` lança `UnauthorizedAccessException`).
 3. **Limites honestos (`A24.06`):** registre por que clicar em *Trocar usuário* renova a sessão na tela e o que faltaria em um sistema comercial real (revogação imediata no servidor e fluxo seguro de redefinição de senha).
 

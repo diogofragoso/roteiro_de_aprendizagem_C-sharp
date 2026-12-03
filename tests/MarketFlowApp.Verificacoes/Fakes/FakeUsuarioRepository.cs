@@ -7,6 +7,8 @@ internal sealed class FakeUsuarioRepository : IUsuarioRepository
 {
     private readonly Dictionary<string, Usuario> _usuarios = new(StringComparer.Ordinal);
 
+    public Task<bool> ExistemUsuariosAsync() => Task.FromResult(_usuarios.Count > 0);
+
     public Task<Usuario?> BuscarAsync(string username) =>
         Task.FromResult(_usuarios.GetValueOrDefault(username));
 
@@ -17,11 +19,12 @@ internal sealed class FakeUsuarioRepository : IUsuarioRepository
         return Task.CompletedTask;
     }
 
-    public Task CriarPrimeiroAdministradorAsync(Usuario usuario)
+    public async Task<int?> TentarCriarPrimeiroAdministradorAsync(Usuario usuario)
     {
         if (_usuarios.Count > 0)
-            throw new InvalidOperationException("Já existe um usuário.");
-        return CriarAsync(usuario);
+            return null;
+        await CriarAsync(usuario);
+        return _usuarios[usuario.Username].Id;
     }
 
     public Task AtualizarHashAsync(Usuario usuario)

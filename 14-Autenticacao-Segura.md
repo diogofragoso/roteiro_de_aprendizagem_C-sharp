@@ -1,6 +1,6 @@
 # Aula 14 — Autenticação Segura com Hash + Salt, POO (`EntidadeBase` vs `record`) e SQL Parametrizado
 
-**Duração:** 3h30. **Pré-requisito:** [Aula 13](13-Conectando-Banco-Dados.md), tabela `usuario` vazia e `SELECT 1` funcionando. **Entrega:** hierarquia `EntidadeBase` → `Usuario`, DTO imutável `SessaoUsuario`, `BloqueioNomeado`, repositório SQL parametrizado, `AutenticacaoService` com `PasswordHasher<string>`, primeiro administrador criado via `--preparar-admin` e login funcional em `FormLogin` sem jamais expor senhas ou hashes (`A14.01`–`A14.08`).
+**Duração:** 3h30. **Pré-requisito:** [Aula 13](13-Conectando-Banco-Dados.md), tabela `usuario` vazia e `SELECT 1` funcionando. **Entrega:** hierarquia `EntidadeBase` → `Usuario`, DTO imutável `SessaoUsuario`, `BloqueioNomeado`, repositório SQL parametrizado, `AutenticacaoService` com `PasswordHasher<string>`, primeiro administrador criado pelo fluxo automático de primeiro acesso e login funcional em `FormLogin` sem jamais expor senhas ou hashes (`A14.01`–`A14.08`).
 
 | Bloco | Minutos | Atividade |
 | --- | ---: | --- |
@@ -9,7 +9,7 @@
 | Construção | 60 | Paradas 1 e 2: modelos (`Models`), `BloqueioNomeado` e `UsuarioRepository` |
 | Intervalo | 15 | Pausa |
 | Prática | 60 | Paradas 3 e 4: `Identity.Core`, `AutenticacaoService`, `AutorizacaoService`, `FormLogin` e `Program` |
-| Entrega | 30 | Criar 1º admin (`--preparar-admin`), testar casos válidos/inválidos e conferir no phpMyAdmin |
+| Entrega | 30 | Criar a primeira conta pela tela de login, testar as validações e conferir no phpMyAdmin |
 
 ---
 
@@ -181,9 +181,10 @@ namespace MarketFlowApp.Repositories;
 
 public interface IUsuarioRepository
 {
+    Task<bool> ExistemUsuariosAsync();
     Task<Usuario?> BuscarAsync(string username);
     Task CriarAsync(Usuario usuario);
-    Task CriarPrimeiroAdministradorAsync(Usuario usuario);
+    Task<int?> TentarCriarPrimeiroAdministradorAsync(Usuario usuario);
     Task AtualizarHashAsync(Usuario usuario);
 }
 ```
@@ -201,6 +202,12 @@ public sealed class UsuarioRepository : IUsuarioRepository
     private readonly MySqlDataSource _banco;
 
     public UsuarioRepository(MySqlDataSource banco) => _banco = banco;
+
+    public async Task<bool> ExistemUsuariosAsync()
+    {
+        await using var conexao = await _banco.OpenConnectionAsync();
+        return await ExistemUsuariosAsync(conexao);
+    }
 
     public async Task<Usuario?> BuscarAsync(string username)
     {
@@ -223,7 +230,7 @@ public sealed class UsuarioRepository : IUsuarioRepository
         await InserirAsync(conexao, usuario);
     }
 
-    public async Task CriarPrimeiroAdministradorAsync(Usuario usuario)
+    public async Task<int?> TentarCriarPrimeiroAdministradorAsync(Usuario usuario)
     {
         if (usuario.Perfil != PerfilUsuario.Administrador)
             throw new ArgumentException("A primeira conta deve ser de administrador.");
@@ -233,10 +240,9 @@ public sealed class UsuarioRepository : IUsuarioRepository
         await BloqueioNomeado.AdquirirAsync(conexao, chave);
         try
         {
-            await using var consulta = new MySqlCommand("SELECT EXISTS(SELECT 1 FROM usuario)", conexao);
-            if (Convert.ToBoolean(await consulta.ExecuteScalarAsync()))
-                throw new InvalidOperationException("A preparação exige a tabela de usuários vazia.");
-            await InserirAsync(conexao, usuario);
+            if (await ExistemUsuariosAsync(conexao))
+                return null;
+            return await InserirAsync(conexao, usuario);
         }
         finally
         {
@@ -254,7 +260,13 @@ public sealed class UsuarioRepository : IUsuarioRepository
         await cmd.ExecuteNonQueryAsync();
     }
 
-    private static async Task InserirAsync(MySqlConnection conexao, Usuario usuario)
+    private static async Task<bool> ExistemUsuariosAsync(MySqlConnection conexao)
+    {
+        await using var cmd = new MySqlCommand("SELECT EXISTS(SELECT 1 FROM usuario)", conexao);
+        return Convert.ToBoolean(await cmd.ExecuteScalarAsync());
+    }
+
+    private static async Task<int> InserirAsync(MySqlConnection conexao, Usuario usuario)
     {
         await using var cmd = new MySqlCommand("""
             INSERT INTO usuario(username, senha_hash, perfil) VALUES (@username, @hash, @perfil)
@@ -263,6 +275,7 @@ public sealed class UsuarioRepository : IUsuarioRepository
         cmd.Parameters.AddWithValue("hash", usuario.SenhaHash);
         cmd.Parameters.AddWithValue("perfil", usuario.Perfil.ToString());
         await cmd.ExecuteNonQueryAsync();
+        return checked((int)cmd.LastInsertedId);
     }
 }
 ```
@@ -310,14 +323,19 @@ namespace MarketFlowApp.Services;
 
 public sealed class AutenticacaoService
 {
+    private const int TamanhoMinimoSenha = 6;
+    private const int TamanhoMaximoSenha = 128;
+
     private readonly IUsuarioRepository _usuarios;
     private readonly PasswordHasher<string> _hasher = new();
 
     public AutenticacaoService(IUsuarioRepository usuarios) => _usuarios = usuarios;
 
+    public async Task<bool> PrimeiroAcessoAsync() => !await _usuarios.ExistemUsuariosAsync();
+
     public async Task<SessaoUsuario?> EntrarAsync(string username, string senha)
     {
-        if (senha.Length is < 12 or > 128)
+        if (senha.Length is < TamanhoMinimoSenha or > TamanhoMaximoSenha)
             return null;
 
         try
@@ -350,14 +368,18 @@ public sealed class AutenticacaoService
         return _usuarios.CriarAsync(CriarUsuario(username, senha, perfil));
     }
 
-    public Task PrepararAdministradorAsync(string username, string senha) =>
-        _usuarios.CriarPrimeiroAdministradorAsync(CriarUsuario(username, senha, PerfilUsuario.Administrador));
+    public async Task<SessaoUsuario?> PrepararAdministradorAsync(string username, string senha)
+    {
+        var usuario = CriarUsuario(username, senha, PerfilUsuario.Administrador);
+        int? id = await _usuarios.TentarCriarPrimeiroAdministradorAsync(usuario);
+        return id is int idCriado ? new SessaoUsuario(idCriado, usuario.Username, usuario.Perfil) : null;
+    }
 
     private Usuario CriarUsuario(string username, string senha, PerfilUsuario perfil)
     {
         username = Usuario.NormalizarUsername(username);
-        if (senha.Length is < 12 or > 128)
-            throw new ArgumentException("Use uma senha de 12 a 128 caracteres.");
+        if (senha.Length is < TamanhoMinimoSenha or > TamanhoMaximoSenha)
+            throw new ArgumentException($"Use uma senha de {TamanhoMinimoSenha} a {TamanhoMaximoSenha} caracteres.");
         return new Usuario(0, username, _hasher.HashPassword(username, senha), perfil);
     }
 }
@@ -367,7 +389,22 @@ public sealed class AutenticacaoService
 
 ### Parada 4 — Ligar `Views/FormLogin.cs` e `Program.cs` (`A14.07` e `A14.08`)
 
-#### Atualizar `Views/FormLogin.cs` (mantendo o `FormLogin.Designer.cs` intacto!)
+#### Preparar o primeiro acesso no Designer
+
+Abra o FormLogin com Shift+F7. Altere o ClientSize para 464 × 356. Deixe usuário e senha nas posições da Aula 11. Posicione os botões e o rótulo de status nos valores abaixo. Após essa etapa, o código encolhe o formulário quando a confirmação fica oculta.
+
+| Controle | Contêiner | Location | Size | Propriedades |
+| --- | --- | --- | --- | --- |
+| `pnlConfirmacao` (Panel) | FormLogin | 24; 150 | 416; 58 | TabIndex 4 |
+| `lblConfirmarSenha` (Label) | pnlConfirmacao | 0; 0 | 240; 26 | Text = Confirme a senha, AutoSize = False, TabIndex 0 |
+| `txtConfirmarSenha` (TextBox) | pnlConfirmacao | 0; 26 | 416; 28 | UseSystemPasswordChar = True, MaxLength 128, TabIndex 1 |
+| `btnEntrar` | FormLogin | 24; 225 | 180; 34 | Anchor = Bottom, Left, TabIndex 5 |
+| `btnTestarConexao` | FormLogin | 222; 225 | 218; 34 | Anchor = Bottom, Left, TabIndex 6 |
+| `lblStatusConexao` | FormLogin | 24; 276 | 416; 62 | Anchor = Bottom, Left, TabIndex 7 |
+
+Vincule os eventos já criados nas Aulas 11 e 13. O teste de conexão agora usa `PrimeiroAcessoAsync` para consultar a tabela de usuários. Um banco vazio oferece a criação da conta. Se outra instância criar a primeira conta durante o cadastro, o bloqueio no repositório preserva uma única conta inicial e a tela volta ao login.
+
+#### Atualizar `Views/FormLogin.cs`
 ```csharp
 using MarketFlowApp.Infrastructure;
 using MarketFlowApp.Models.Dtos;
@@ -379,67 +416,126 @@ namespace MarketFlowApp.Views;
 
 public partial class FormLogin : FormBase
 {
-    private readonly MySqlDataSource _banco = null!;
     private readonly AutenticacaoService _autenticacao = null!;
-    private readonly bool _prepararAdmin;
+    private readonly bool _apenasPreparacao;
+    private bool _primeiroAcesso = true;
 
     public SessaoUsuario? SessaoAutenticada { get; private set; }
 
     public FormLogin() => InitializeComponent();
 
-    public FormLogin(MySqlDataSource banco, AutenticacaoService autenticacao, bool prepararAdmin = false) : this()
+    public FormLogin(AutenticacaoService autenticacao, bool apenasPreparacao = false) : this()
     {
-        _banco = banco;
         _autenticacao = autenticacao;
-        _prepararAdmin = prepararAdmin;
-        if (prepararAdmin)
-        {
-            Text = "MarketFlow | Primeiro administrador";
-            btnEntrar.Text = "Criar administrador";
-        }
+        _apenasPreparacao = apenasPreparacao;
+        AtualizarModo(false, false, "Aguardando teste de conexão.");
     }
 
-    private async void FormLogin_Shown(object? sender, EventArgs e) => await TestarConexaoAsync();
+    private async void FormLogin_Shown(object? sender, EventArgs e) => await VerificarAcessoAsync();
 
-    private async void btnTestarConexao_Click(object? sender, EventArgs e) => await TestarConexaoAsync();
+    private async void btnTestarConexao_Click(object? sender, EventArgs e) => await VerificarAcessoAsync();
 
-    private Task TestarConexaoAsync() => ExecutorSeguroUi.ExecutarAsync(this, async () =>
+    private void AtualizarModo(bool primeiroAcesso, bool podeEntrar, string mensagem)
+    {
+        if (_primeiroAcesso != primeiroAcesso)
+        {
+            int espacoConfirmacao = pnlConfirmacao.Height + (pnlConfirmacao.Top - txtSenha.Bottom);
+            ClientSize = new Size(ClientSize.Width, ClientSize.Height + (primeiroAcesso ? espacoConfirmacao : -espacoConfirmacao));
+        }
+        _primeiroAcesso = primeiroAcesso;
+        pnlConfirmacao.Visible = primeiroAcesso;
+        lblSenha.Text = primeiroAcesso ? "Senha (6 a 128 caracteres)" : "Senha";
+        Text = primeiroAcesso ? "MarketFlow | Primeiro acesso" : "MarketFlow | Entrar";
+        btnEntrar.Text = primeiroAcesso ? "Criar administrador" : "Entrar";
+        btnEntrar.Enabled = podeEntrar;
+        lblStatusConexao.Text = mensagem;
+    }
+
+    private Task VerificarAcessoAsync() => ExecutorSeguroUi.ExecutarAsync(this, async () =>
     {
         lblStatusConexao.Text = "Testando conexão…";
+        btnEntrar.Enabled = false;
         try
         {
-            await BancoDados.TestarConexaoAsync(_banco);
-            lblStatusConexao.Text = "Conectado ao MySQL.";
+            bool primeiroAcesso = await _autenticacao.PrimeiroAcessoAsync();
+            if (primeiroAcesso)
+                AtualizarModo(true, true, "Crie a primeira conta para administrar o MarketFlow.");
+            else
+                MostrarLogin("Conectado ao MySQL. Entre com sua conta.");
         }
         catch (MySqlException ex)
         {
-            lblStatusConexao.Text = BancoDados.Diagnosticar(ex);
+            MostrarFalhaDeConexao(ex);
         }
     });
 
+    private void MostrarLogin(string mensagem) => AtualizarModo(false, !_apenasPreparacao,
+        _apenasPreparacao ? "Já existe uma conta. Abra o MarketFlow normalmente para entrar." : mensagem);
+
+    private void MostrarFalhaDeConexao(MySqlException ex)
+    {
+        string mensagem = ex.Number == 1146
+            ? "Importe o script 001-usuarios.sql e clique em Testar conexão."
+            : BancoDados.Diagnosticar(ex);
+        AtualizarModo(false, false, mensagem);
+    }
+
     private async void btnEntrar_Click(object? sender, EventArgs e)
     {
+        if (string.IsNullOrWhiteSpace(txtUsuario.Text) || txtSenha.TextLength == 0)
+        {
+            lblStatusConexao.Text = "Preencha o usuário e a senha.";
+            return;
+        }
+
+        string senha = txtSenha.Text;
+        if (_primeiroAcesso && senha != txtConfirmarSenha.Text)
+        {
+            lblStatusConexao.Text = "Digite a mesma senha nos dois campos.";
+            txtConfirmarSenha.SelectAll();
+            txtConfirmarSenha.Focus();
+            return;
+        }
+
+        SessaoUsuario? sessao = null;
         await ExecutorSeguroUi.ExecutarAsync(this, async () =>
         {
-            if (string.IsNullOrWhiteSpace(txtUsuario.Text) || txtSenha.TextLength == 0)
-                throw new ArgumentException("Preencha o usuário e a senha.");
-
-            string senha = txtSenha.Text;
             txtSenha.Clear();
-            if (_prepararAdmin)
+            txtConfirmarSenha.Clear();
+            try
             {
-                await _autenticacao.PrepararAdministradorAsync(txtUsuario.Text, senha);
-                MessageBox.Show(this, "Administrador criado. Inicie o aplicativo sem --preparar-admin.", "MarketFlow");
+                if (_primeiroAcesso)
+                {
+                    sessao = await _autenticacao.PrepararAdministradorAsync(txtUsuario.Text, senha);
+                    if (sessao is null)
+                        MostrarLogin("O primeiro administrador já foi criado. Entre com sua conta.");
+                }
+                else
+                {
+                    sessao = await _autenticacao.EntrarAsync(txtUsuario.Text, senha);
+                    if (sessao is null)
+                        lblStatusConexao.Text = "Usuário ou senha inválidos.";
+                }
             }
-            else
+            catch (ArgumentException ex)
             {
-                SessaoAutenticada = await _autenticacao.EntrarAsync(txtUsuario.Text, senha);
-                if (SessaoAutenticada is null)
-                    throw new ArgumentException("Usuário ou senha inválidos.");
+                lblStatusConexao.Text = ex.Message;
             }
-            DialogResult = DialogResult.OK;
-            Close();
+            catch (MySqlException ex)
+            {
+                MostrarFalhaDeConexao(ex);
+            }
         });
+
+        if (sessao is null)
+        {
+            txtSenha.Focus();
+            return;
+        }
+
+        SessaoAutenticada = sessao;
+        DialogResult = DialogResult.OK;
+        Close();
     }
 }
 ```
@@ -470,12 +566,12 @@ internal static class Program
 
             if (args.Contains("--preparar-admin"))
             {
-                using var preparacao = new FormLogin(banco, autenticacao, prepararAdmin: true);
+                using var preparacao = new FormLogin(autenticacao, apenasPreparacao: true);
                 preparacao.ShowDialog();
                 return;
             }
 
-            using var login = new FormLogin(banco, autenticacao);
+            using var login = new FormLogin(autenticacao);
             if (login.ShowDialog() == DialogResult.OK && login.SessaoAutenticada is { } sessao)
             {
                 MessageBox.Show($"Sessão autenticada: {sessao.Username} ({sessao.Perfil}).", "MarketFlow");
@@ -494,21 +590,15 @@ internal static class Program
 
 ## 3. Como Criar o Primeiro Administrador no Visual Studio 2022 (`A14.07`–`A14.08`)
 
-Você pode passar o argumento `--preparar-admin` **diretamente pelo Visual Studio 2022** (sem precisar decorar comandos de terminal):
+1. Com a tabela de usuários vazia, pressione **F5**. A janela detecta o banco e exibe **MarketFlow | Primeiro acesso**. Pelo terminal, use `dotnet run --project src/MarketFlowApp`.
+2. Experimente duas senhas diferentes. Depois digite a mesma senha curta nos dois campos. A janela deve explicar o erro e permanecer aberta.
+3. Cadastre um usuário como `admin.lab` com uma senha de 6 a 128 caracteres, confirmada no segundo campo. O formulário entrega `SessaoUsuario` sem outra digitação. Nesta aula, o programa encerra após concluir o formulário. Na Aula 15 você passa essa sessão ao menu do perfil.
 
-1. No **Gerenciador de Soluções**, clique direito em **`MarketFlowApp`** → **Propriedades** (`Alt+Enter`).
-2. No menu esquerdo, clique em **Depurar → Geral** → clique no link **Abrir interface do usuário de perfis de inicialização**.
-3. No campo **Argumentos da linha de comando**, digite **`--preparar-admin`** e feche a janela.
-4. Pressione **`F5`**: a janela abrirá com título **`MarketFlow | Primeiro administrador`**.
-   - Teste primeiro uma senha de **11 caracteres** (deve recusar!).
-   - Cadastre o administrador (ex.: `admin.lab` com senha de 12+ caracteres).
-5. **OBRIGATÓRIO:** volte em **Propriedades → Depurar → Perfis de inicialização** e **APAGUE `--preparar-admin`**!
-6. *(Alternativa pelo terminal na raiz da solução: `dotnet run --project src/MarketFlowApp -- --preparar-admin`.)*
+### Testes no login normal
 
-### Testes Obrigatórios após Remover `--preparar-admin`
-1. Entre com `ADMIN.LAB` em maiúsculas e a senha correta → autentica normalmente (normalização).
-2. Teste senha errada e usuário inexistente (inclusive com apóstrofo `admin'`) → ambos exibem `"Usuário ou senha inválidos."` e limpam `txtSenha`.
-3. Tente rodar novamente com `--preparar-admin` → recusado com `"A preparação exige a tabela de usuários vazia."`.
+1. Abra o programa novamente e entre como `ADMIN.LAB` com a senha correta. O nome é normalizado.
+2. Teste senha errada e usuário inexistente. Ambos exibem «Usuário ou senha inválidos.» no rodapé e limpam `txtSenha`.
+3. Confirme que a janela abre com o botão **Entrar** e sem o campo de confirmação, pois a tabela já contém uma conta.
 4. No phpMyAdmin, confirme que a senha não está em texto puro:
    ```sql
    USE marketflow_db;
@@ -522,8 +612,8 @@ Você pode passar o argumento `--preparar-admin` **diretamente pelo Visual Studi
 | Erro / Sintoma | Causa provável | Como resolver |
 | --- | --- | --- |
 | **`CS0246`: `PasswordHasher` não encontrado** | Faltou instalar `Microsoft.Extensions.Identity.Core` ou `using Microsoft.AspNetCore.Identity;`. | Instale o pacote `8.0.x` via NuGet e confira o `using`. |
-| **Senha de 12 espaços/caracteres rejeitada no login** | Aplicou `.Trim()` na senha em vez de aplicar apenas no `username`. | Jamais dê `Trim()` em senhas; preserve-a exatamente como digitada. |
-| **Sempre abre na tela "Primeiro administrador"** | Esqueceu de apagar `--preparar-admin` nas Propriedades de Depuração. | Remova o argumento em *Propriedades → Depurar → Perfis de inicialização*. |
+| **Senha com espaços nas pontas rejeitada no login** | Aplicou `.Trim()` na senha em vez de aplicar apenas no `username`. | Jamais dê `Trim()` em senhas; preserve-a exatamente como digitada. |
+| **O aplicativo exibe Entrar em vez de Primeiro acesso** | A tabela `usuario` já tem conta cadastrada. | Use o login existente. Para repetir o exercício, use uma base de laboratório nova. |
 
 Registre todas as evidências da [Aula 14 no Caderno de Atividades](ATIVIDADES-POR-CONCEITO.md#aula-14) no [Caderno de Evidências](CADERNO-DE-EVIDENCIAS.md).
 

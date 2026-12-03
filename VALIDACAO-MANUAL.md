@@ -5,6 +5,7 @@ Use um banco local descartável. Importe os scripts 000 a 003, prepare um admini
 | Caso | Ação | Resultado esperado |
 | --- | --- | --- |
 | Designer | Abra cada um dos seis formulários com Shift+F7 e confira os controles em F4 | Controles selecionáveis, valores e eventos visíveis |
+| Primeiro acesso | Com a tabela usuario vazia, abra o aplicativo normalmente. Tente senhas diferentes, depois confirme uma senha válida e crie o administrador. Saia e abra novamente. | A divergência é recusada. O primeiro cadastro abre o menu administrativo. A segunda abertura mostra Entrar sem confirmação. |
 | Login e diagnóstico | Pare MySQL e clique em Testar conexão. Reinicie, teste senha incorreta e depois a correta | Erro orienta conferir XAMPP e porta. Só a conta válida abre a janela do perfil |
 | Troca de conta | Entre e saia de cada perfil | Login reaparece e o próximo perfil recebe sua própria sessão |
 | Produtos | Inclua, duplique o código, edite e inative | Duplicata é recusada com mensagem clara. Edição preserva saldo. Inativação conserva histórico |
