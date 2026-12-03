@@ -1,228 +1,261 @@
-# Aula 22 — Finalização, Cálculo de Troco, Máquina de Estados e Reconciliação no Caixa
+# Aula 22 — Finalização no Caixa: Polimorfismo (`IFormaPagamento`), Máquina de Estados e `FormClosing`
 
-**Duração:** 3h30. **Pré-requisito:** [Aula 21](21-Venda-com-Transacao.md). **Entrega:** tela definitiva `FormCaixa` com máquina de estados completa, pagamento em dinheiro simulado, comprovante didático (*sem valor fiscal*), cálculo de troco, proteção de fechamento (`FormClosing`) e reconciliação de tentativa pendente (`A22.01`–`A22.06`).
+**Duração:** 3h30. **Pré-requisito:** [Aula 21](21-Venda-com-Transacao.md). **Entrega:** `FormCaixa` definitivo construído no **Designer do Visual Studio 2022** com seleção polimórfica de forma de pagamento (**Dinheiro** e **PIX simulado**), cálculo dinâmico de troco, comprovante didático (*sem valor fiscal*), proteção `FormClosing` e máquina de estados (`Editando`, `Processando`, `Pendente`) com reconciliação por `Guid` (`A22.01`–`A22.06`).
 
 | Bloco | Minutos | Atividade |
 | --- | ---: | --- |
-| Retomada | 15 | Conferir venda gravada e movimentos negativos da Aula 21 |
-| Explicação | 30 | Máquina de estados da UI, erro antes do commit vs resultado incerto pós-commit |
-| Construção | 60 | Construir a versão definitiva de `Views/FormCaixa.cs` (painel `edicao` + pagamento) |
+| Retomada | 15 | Revisar `IFormaPagamento` e `VendaRepository.FinalizarVendaAsync` da Aula 21 |
+| Explicação | 30 | Polimorfismo no `ComboBox`, erro conhecido (`RegraVendaException`) vs incerto e estados |
+| Construção | 60 | Completar os controles de pagamento e finalização em `FormCaixa` no Designer |
 | Intervalo | 15 | Pausa |
-| Prática | 60 | Implementar `FormClosing`, testar troco/insuficiência e executar `RespostaPerdidaFake` |
-| Entrega | 30 | Demonstrar todos os estados (`A22.01`–`A22.06`) e registrar limites honestos |
+| Prática | 60 | Implementar `FormCaixa.cs` completo, testar Dinheiro/PIX, MySQL parado e resposta perdida |
+| Entrega | 30 | Demonstrar todos os estados (`A22.01`–`A22.06`), `FormClosing` e recibo didático |
 
 ---
 
-## 1. Máquina de Estados: Erro Antes do Commit vs Resultado Incerto Pós-Commit (`A22.01`)
+## 1. Polimorfismo na UI + Máquina de Estados do PDV (`A22.01` e `A22.02`)
 
-Se o banco confirma a venda (`COMMIT`), mas a rede cai 1 ms antes da resposta voltar para a tela:
-- **Falha conhecida (`ArgumentException`, `InvalidOperationException`, `UnauthorizedAccessException`):** aconteceu **antes do commit** → definimos `pendente = false;` e destravamos `edicao` para o operador corrigir o carrinho ou o valor recebido.
-- **Qualquer outra `Exception` (rede/timeout):** **não sabemos** se o commit aconteceu → mantemos **`pendente = true;`**, preservando o **mesmo `Guid operacao`**, os **mesmos itens** e **`recebidoPendente`**, mantendo `edicao.Enabled = false;` (contêiner `FlowLayoutPanel` travado em lote — [Aula 10, Seção 2.10](10-Componentes-Windows-Forms.md)!) até o operador clicar novamente em **Finalizar / consultar tentativa pendente**!
+### 1.1 Polimorfismo Real Sem `if/else` na Tela!
+Preenchemos `cmbFormaPagamento` com duas instâncias que implementam **`IFormaPagamento`**:
+```csharp
+cmbFormaPagamento.DisplayMember = nameof(IFormaPagamento.NomeExibicao);
+cmbFormaPagamento.DataSource = new IFormaPagamento[] { new PagamentoDinheiro(), new PagamentoPixSimulado() };
+```
+Quando o caixa escolhe **Dinheiro** ou **PIX simulado**, a janela **não precisa de `if (forma == "Dinheiro")`**: ela apenas chama `forma.CalcularTroco(_carrinho.Total, numValorRecebido.Value)` e entrega `forma` ao `VendaService`!
 
-| Estado da Tela | Painel `edicao` | Botão Finalizar | Próxima transição |
-| --- | --- | --- | --- |
-| **Em montagem** | Habilitado | Habilitado | Congela `recebidoPendente` e marca `pendente = true` |
-| **Aguardando banco** (`executando = true`) | Bloqueado | Desabilitado | Aguarda `await` sem permitir duplo clique |
-| **Confirmada** | Liberado | Habilitado | Exibe comprovante, limpa carrinho e gera **novo `Guid`** |
-| **Recusada antes do commit** | Liberado (`pendente = false`) | Habilitado | Operador corrige dados e tenta de novo |
-| **Comunicação incerta** (`pendente = true`) | **Bloqueado** (`!pendente`) | Habilitado | Reenvia mesmo `Guid`, itens e `recebidoPendente` |
+### 1.2 Máquina de Estados: Erro Antes do Commit vs Resultado Incerto Pós-Commit
+
+```mermaid
+stateDiagram-v2
+    Editando --> Processando : clicar em Finalizar venda
+    Processando --> Editando : confirmada ou RegraVendaException
+    Processando --> Pendente : falha incerta de rede ou MySQL
+    Pendente --> Processando : clicar em Retomar tentativa (mesmo Guid)
+```
+
+| Estado (`EstadoCaixa`) | `pnlEdicao` | `btnFinalizarVenda` | `btnSair` / Fechar `X` |
+| --- | :---: | :---: | :---: |
+| **`Editando`** | Habilitado | Habilitado (se carrinho > 0) — `"Finalizar venda"` | Permitido (confirma se carrinho > 0) |
+| **`Processando`** | Bloqueado | Desabilitado | **Bloqueado (`e.Cancel = true`)** |
+| **`Pendente`** | **Bloqueado** | Habilitado — **`"Retomar tentativa"`** | **Bloqueado (`e.Cancel = true`)** |
 
 > [!WARNING]
-> **Limite honesto (`A22.05`):** a tentativa pendente fica na memória RAM enquanto a janela está aberta. Se faltar energia ou encerrarem o processo à força, consulte o `Guid` anotado no banco (`SELECT id, total, recebido FROM venda WHERE operacao = 'GUID_ANOTADO';`) antes de reiniciar a venda.
+> **Limite honesto (`A22.05`):** a tentativa pendente sobrevive na RAM enquanto `FormCaixa` estiver aberto. Em caso de falta de energia ou encerramento forçado do processo, consulte o `Guid` exibido em `lblStatusOperacao` diretamente no banco (`SELECT id, total, recebido FROM venda WHERE operacao = 'GUID_EXIBIDO';`) antes de refazer a compra.
 
 ---
 
-## 2. Código Completo e Compilável de `Views/FormCaixa.cs` (Versão Definitiva)
+## 2. Completando `Views/FormCaixa` no Designer do Visual Studio 2022 (`Shift+F7`)
+
+Abra **`Views/FormCaixa.cs`** no Designer (`Shift+F7`) e adicione os controles finais respeitando **rigorosamente** quais ficam **dentro** e quais ficam **fora** de `pnlEdicao`:
+
+### Controles Adicionados DENTRO de `pnlEdicao` (abaixo de `btnRemoverItem` / `btnCancelarVenda`)
+| Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
+| --- | --- | --- | --- |
+| `Label` | `lblFormaPagamento` | `Text = Forma de pagamento`; `Anchor = Bottom, Left`; `TabIndex = 8` | *(nenhum)* |
+| `ComboBox` | `cmbFormaPagamento` | `DropDownStyle = DropDownList`; `Anchor = Bottom, Left`; `TabIndex = 9` | `SelectedIndexChanged` → `Pagamento_Alterado` |
+| `Label` | `lblValorRecebido` | `Text = Valor recebido (R$)`; `Anchor = Bottom, Left`; `TabIndex = 10` | *(nenhum)* |
+| `NumericUpDown` | `numValorRecebido` | `DecimalPlaces = 2`; `Maximum = 9999999999,99`; `ThousandsSeparator = True`; `Value = 0`; `Anchor = Bottom, Left`; `TabIndex = 11` | `ValueChanged` → `Pagamento_Alterado` |
+| `Label` | `lblTrocoPrevisto` | `Text = Troco previsto: —`; `Anchor = Bottom, Left`; `TabIndex = 13` (abaixo de `lblTotal`) | *(nenhum)* |
+
+### Controles FORA de `pnlEdicao` (na barra inferior do `FormCaixa`, ao lado de `btnSair`)
+| Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
+| --- | --- | --- | --- |
+| `Button` | `btnFinalizarVenda` | `Text = Finalizar venda`; `Enabled = False`; `Anchor = Bottom, Left`; `TabIndex = 2` | `Click` → `btnFinalizarVenda_Click` |
+| `FormCaixa` | *(o próprio Form)* | Clique na barra de título / área livre → aba `⚡` | `FormClosing` → `FormCaixa_FormClosing` |
+
+*(Confirme também que `lblStatusOperacao` e `btnSair` continuam **fora** de `pnlEdicao`, com `Anchor = Bottom, Left`.)*
+
+---
+
+## 3. Código Completo e Definitivo de `Views/FormCaixa.cs`
 
 ```csharp
-using SupermercadoApp.Models;
-using SupermercadoApp.Services;
+using System.Diagnostics;
+using MarketFlowApp.Models;
+using MarketFlowApp.Models.Dtos;
+using MarketFlowApp.Models.Pagamentos;
+using MarketFlowApp.Services;
+using MarketFlowApp.Views.Helpers;
 
-namespace SupermercadoApp.Views;
+namespace MarketFlowApp.Views;
 
-public sealed class FormCaixa : Form
+public partial class FormCaixa : FormBase
 {
-    private readonly Carrinho carrinho = new();
-    private Guid operacao = Guid.NewGuid();
-    private bool pendente;
-    private bool executando;
-    private decimal recebidoPendente;
+    private enum EstadoCaixa { Editando, Processando, Pendente }
 
-    public FormCaixa(Sessao sessao, VendaService vendas)
+    private readonly SessaoUsuario _sessao = null!;
+    private readonly VendaService _vendas = null!;
+    private readonly Carrinho _carrinho = new();
+    private Guid _operacao = Guid.NewGuid();
+    private EstadoCaixa _estado;
+    private IFormaPagamento? _formaPendente;
+    private decimal _recebidoPendente;
+
+    public FormCaixa()
     {
-        Permissoes.ExigirCaixa(sessao);
+        InitializeComponent();
+        dgvCarrinho.AutoGenerateColumns = false;
+    }
 
-        var p = Ui.Preparar(this, $"MarketFlow — Caixa: {sessao.Username}", 960, 850);
+    public FormCaixa(SessaoUsuario sessao, VendaService vendas) : this()
+    {
+        AutorizacaoService.ExigirCaixa(sessao);
+        _sessao = sessao;
+        _vendas = vendas;
+        Text = $"MarketFlow | Caixa de {sessao.Username}";
+        cmbFormaPagamento.DisplayMember = nameof(IFormaPagamento.NomeExibicao);
+        cmbFormaPagamento.DataSource = new IFormaPagamento[] { new PagamentoDinheiro(), new PagamentoPixSimulado() };
+        AtualizarCarrinho();
+    }
 
-        // Contêiner de edição separado: 1 linha 'edicao.Enabled = false' trava tudo em lote!
-        var edicao = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        p.Controls.Add(edicao);
+    private void AlterarEstado(EstadoCaixa estado, string mensagem)
+    {
+        _estado = estado;
+        pnlEdicao.Enabled = estado == EstadoCaixa.Editando;
+        btnFinalizarVenda.Enabled = estado != EstadoCaixa.Processando && _carrinho.Itens.Count > 0;
+        btnFinalizarVenda.Text = estado == EstadoCaixa.Pendente ? "Retomar tentativa" : "Finalizar venda";
+        btnSair.Enabled = estado == EstadoCaixa.Editando;
+        lblStatusOperacao.Text = mensagem;
+    }
 
-        var codigo = Ui.Texto(edicao, "Código do produto");
-        edicao.Controls.Add(Ui.Rotulo("Quantidade (apenas unidades inteiras neste curso)"));
-        var quantidade = new NumericUpDown { Minimum = 1, Maximum = 1000000, Value = 1 };
-        edicao.Controls.Add(quantidade);
+    private void AtualizarCarrinho()
+    {
+        dgvCarrinho.DataSource = _carrinho.Itens.ToList();
+        lblTotal.Text = $"Total previsto: {_carrinho.Total:C}";
+        AtualizarTroco();
+        if (_estado == EstadoCaixa.Editando)
+            btnFinalizarVenda.Enabled = _carrinho.Itens.Count > 0;
+    }
 
-        var grade = Ui.Grade(edicao);
-        var total = Ui.Rotulo("Total previsto: R$ 0,00");
-        edicao.Controls.Add(total);
-
-        void Atualizar()
+    private void AtualizarTroco()
+    {
+        lblTrocoPrevisto.Text = "Troco previsto: —";
+        if (_carrinho.Itens.Count == 0 || cmbFormaPagamento.SelectedItem is not IFormaPagamento forma)
+            return;
+        try
         {
-            grade.DataSource = carrinho.Itens.ToList();
-            total.Text = $"Total previsto: {carrinho.Total:C}";
+            lblTrocoPrevisto.Text = $"Troco previsto: {forma.CalcularTroco(_carrinho.Total, numValorRecebido.Value):C}";
+        }
+        catch (ArgumentException)
+        {
+            // O valor ainda está sendo digitado. A finalização fornece a mensagem de validação.
+        }
+    }
+
+    private async void btnAdicionar_Click(object? sender, EventArgs e)
+    {
+        AlterarEstado(EstadoCaixa.Processando, "Buscando produto…");
+        await ExecutorSeguroUi.ExecutarAsync(this, async () =>
+        {
+            var produto = await _vendas.BuscarProdutoAsync(_sessao, txtCodigoProduto.Text)
+                ?? throw new ArgumentException("Produto não encontrado.");
+            _carrinho.Adicionar(produto, (int)numQuantidade.Value);
+            txtCodigoProduto.Clear();
+            numQuantidade.Value = 1;
+            AtualizarCarrinho();
+        });
+        AlterarEstado(EstadoCaixa.Editando, "Edite o carrinho ou finalize a venda.");
+        txtCodigoProduto.Focus();
+    }
+
+    private void btnRemoverItem_Click(object? sender, EventArgs e)
+    {
+        if (dgvCarrinho.CurrentRow?.DataBoundItem is ItemCarrinho item)
+            _carrinho.Remover(item.ProdutoId);
+        AtualizarCarrinho();
+    }
+
+    private void LimparVenda()
+    {
+        _carrinho.Limpar();
+        _operacao = Guid.NewGuid();
+        _formaPendente = null;
+        numValorRecebido.Value = 0;
+        txtCodigoProduto.Clear();
+        numQuantidade.Value = 1;
+        AtualizarCarrinho();
+    }
+
+    private void btnCancelarVenda_Click(object? sender, EventArgs e)
+    {
+        if (_carrinho.Itens.Count > 0 && MessageBox.Show(this, "Descartar o carrinho?", "Caixa",
+                MessageBoxButtons.YesNo) == DialogResult.Yes)
+        {
+            LimparVenda();
+            AlterarEstado(EstadoCaixa.Editando, "Carrinho descartado.");
+        }
+    }
+
+    private void Pagamento_Alterado(object? sender, EventArgs e) => AtualizarTroco();
+
+    private async void btnFinalizarVenda_Click(object? sender, EventArgs e)
+    {
+        if (_estado == EstadoCaixa.Processando || _carrinho.Itens.Count == 0)
+            return;
+
+        if (_estado == EstadoCaixa.Editando)
+        {
+            if (cmbFormaPagamento.SelectedItem is not IFormaPagamento forma)
+                return;
+            _formaPendente = forma;
+            _recebidoPendente = numValorRecebido.Value;
         }
 
-        Ui.Botao(edicao, "Adicionar", async (sender, _) =>
+        AlterarEstado(EstadoCaixa.Processando, "Confirmando a venda…");
+        VendaConfirmadaDto confirmada;
+        try
         {
-            var b = (Button)sender!;
-            b.Enabled = false; executando = true; edicao.Enabled = false;
-            try
-            {
-                await Ui.ExecutarAsync(async () =>
-                {
-                    var produto = await vendas.BuscarProdutoAsync(sessao, codigo.Text)
-                        ?? throw new InvalidOperationException("Produto não encontrado.");
-                    carrinho.Adicionar(produto, (int)quantidade.Value);
-                    Atualizar(); codigo.Clear(); codigo.Focus();
-                });
-            }
-            finally { executando = false; b.Enabled = true; edicao.Enabled = true; }
-        });
-
-        Ui.Botao(edicao, "Remover selecionado", (_, _) =>
+            // A tentativa usa os mesmos itens, pagamento e Guid até haver resposta definitiva.
+            confirmada = await _vendas.FinalizarVendaAsync(_sessao, _operacao, _carrinho.Itens,
+                _formaPendente!, _recebidoPendente);
+        }
+        catch (RegraVendaException ex)
         {
-            if (grade.SelectedRows.Count > 0 && grade.SelectedRows[0].DataBoundItem is ItemCarrinho item)
-                carrinho.Remover(item.ProdutoId);
-            Atualizar();
-        });
-
-        Ui.Botao(edicao, "Cancelar carrinho", (_, _) =>
+            AlterarEstado(EstadoCaixa.Editando, "Revise os dados da venda.");
+            ExecutorSeguroUi.MostrarErro(this, ex);
+            return;
+        }
+        catch (Exception ex)
         {
-            carrinho.Limpar();
-            operacao = Guid.NewGuid();
-            Atualizar();
-        });
+            Trace.WriteLine($"Falha ao confirmar venda: {ex.GetType().Name}");
+            AlterarEstado(EstadoCaixa.Pendente, $"Resultado incerto. Confira o MySQL e retome a operação {_operacao:D}.");
+            return;
+        }
 
-        edicao.Controls.Add(Ui.Rotulo("Valor recebido em dinheiro (pagamento simulado)"));
-        var recebido = new NumericUpDown { DecimalPlaces = 2, Maximum = 9999999999.99m, Width = 200 };
-        edicao.Controls.Add(recebido);
-
-        // Controles FORA de 'edicao' (permanecem acessíveis para reconciliar se a rede cair!):
-        var estado = Ui.Rotulo("Adicione produtos para iniciar.");
-        p.Controls.Add(estado);
-
-        Ui.Botao(p, "Finalizar / consultar tentativa pendente", async (sender, _) =>
-        {
-            if (executando) { MessageBox.Show("Aguarde a consulta de produto terminar."); return; }
-            if (carrinho.Itens.Count == 0) { MessageBox.Show("Carrinho vazio."); return; }
-
-            var b = (Button)sender!;
-            b.Enabled = false; edicao.Enabled = false; executando = true;
-            if (!pendente) recebidoPendente = recebido.Value;
-            pendente = true;
-
-            try
-            {
-                var resultado = await vendas.FinalizarAsync(sessao, operacao, carrinho.Itens, recebidoPendente);
-                MessageBox.Show(
-                    $"COMPROVANTE DIDÁTICO — SEM VALOR FISCAL\n" +
-                    $"Venda: {resultado.Id}\n" +
-                    $"Total: {resultado.Total:C}\n" +
-                    $"Recebido: {resultado.Recebido:C}\n" +
-                    $"Troco: {resultado.Troco:C}",
-                    "Venda confirmada");
-
-                carrinho.Limpar();
-                operacao = Guid.NewGuid(); // Só renova a chave Guid APÓS confirmação!
-                recebido.Value = 0;
-                pendente = false;
-                Atualizar();
-                estado.Text = "Venda confirmada.";
-            }
-            catch (Exception e) when (e is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
-            {
-                // Falha conhecida ANTES do commit -> libera edição para correção:
-                pendente = false;
-                MessageBox.Show(e.Message, "Verifique os dados");
-            }
-            catch (Exception e)
-            {
-                // Resultado INCERTO (rede/timeout) -> mantém pendente = true e mesmo Guid!
-                System.Diagnostics.Trace.WriteLine($"Falha de venda: {e.GetType().Name}");
-                estado.Text = $"Resultado incerto. Operação: {operacao}. Clique em finalizar novamente.";
-                MessageBox.Show("Mantenha esta tela aberta. A próxima tentativa consulta a mesma operação sem duplicar.");
-            }
-            finally
-            {
-                executando = false;
-                b.Enabled = true;
-                edicao.Enabled = !pendente; // Só destrava se NÃO estiver em resultado incerto!
-            }
-        });
-
-        Ui.Botao(p, "Sair / trocar usuário", (_, _) => Close());
-
-        // Proteção de fechamento da Aula 10 (Seção 2.1):
-        FormClosing += (_, e) =>
-        {
-            if (pendente || executando)
-            {
-                e.Cancel = true;
-                MessageBox.Show("Resolva a tentativa pendente antes de sair. Anote o identificador se precisar de suporte.");
-            }
-            else if (carrinho.Itens.Count > 0 &&
-                     MessageBox.Show("Descartar carrinho e sair?", "Confirmar",
-                         MessageBoxButtons.YesNo) != DialogResult.Yes)
-            {
-                e.Cancel = true;
-            }
-        };
+        LimparVenda();
+        AlterarEstado(EstadoCaixa.Editando, $"Venda {confirmada.Id} confirmada.");
+        MessageBox.Show(this, $"Venda {confirmada.Id}\nTotal: {confirmada.Total:C}\nRecebido: {confirmada.Recebido:C}\nTroco: {confirmada.Troco:C}",
+            "Comprovante didático, sem valor fiscal");
+        txtCodigoProduto.Focus();
     }
-}
-```
 
----
-
-## 3. Exemplo Prático Completo — Simulação de Resposta Perdida Pós-Commit (`A22.04`)
-
-Para comprovar em memória como o mesmo `Guid` evita duplicidade quando a resposta se perde após a gravação, estude e execute este dublê de teste *(lembre-se de registrá-lo separadamente como simulação em memória, não como queda real no PostgreSQL)*:
-
-```csharp
-public sealed class RespostaPerdidaFake : IVendaRepository
-{
-    private readonly Dictionary<Guid, VendaConfirmada> gravadas = [];
-    public int GravacoesReais { get; private set; }
-
-    public Task<VendaConfirmada?> BuscarAsync(Guid operacao) =>
-        Task.FromResult(gravadas.GetValueOrDefault(operacao));
-
-    public Task<VendaConfirmada> FinalizarAsync(Guid operacao, int usuarioId,
-        IReadOnlyList<PedidoItem> itens, decimal recebido)
+    private void FormCaixa_FormClosing(object? sender, FormClosingEventArgs e)
     {
-        // Se já foi gravada antes da queda de rede, devolve a venda existente!
-        if (gravadas.TryGetValue(operacao, out var existente))
-            return Task.FromResult(existente);
-
-        // Na 1ª chamada: grava a venda, mas simula queda de rede ANTES da resposta voltar!
-        GravacoesReais++;
-        gravadas[operacao] = new VendaConfirmada(GravacoesReais, 60.30m, recebido);
-        throw new IOException("Conexão perdida logo após o COMMIT!");
+        if (_estado != EstadoCaixa.Editando)
+        {
+            e.Cancel = true;
+            MessageBox.Show(this, "Conclua a operação em andamento antes de sair.");
+        }
+        else if (_carrinho.Itens.Count > 0 && MessageBox.Show(this, "Descartar o carrinho e sair?", "Caixa",
+                     MessageBoxButtons.YesNo) != DialogResult.Yes)
+        {
+            e.Cancel = true;
+        }
     }
+
+    private void btnSair_Click(object? sender, EventArgs e) => Close();
 }
 ```
 
 ---
 
-## 4. Roteiro de Verificação (`A22.01`–`A22.06`)
+## 4. Roteiro de Testes Obrigatórios (`A22.01`–`A22.06`)
 
-1. **Troco exato (`A22.02` e `A22.06`):** venda `R$ 60,30` com recebido `R$ 100,00` → comprovante não fiscal mostra total `R$ 60,30`, recebido `R$ 100,00` e troco **`R$ 39,70`**.
-2. **Recebido insuficiente e mudança de preço:** venda `R$ 60,30` com recebido `R$ 50,00` → recusa preservando carrinho e sem baixa no banco; teste também alterar preço como Admin antes de finalizar.
-3. **`FormClosing` (`A22.05`):** tente fechar pelo `X` com carrinho cheio (pede confirmação) e durante espera/incerteza (bloqueia com `e.Cancel = true`).
-4. **Simulação de resposta perdida (`A22.04`):** chame `RespostaPerdidaFake` duas vezes com o mesmo `Guid` → 1ª lança `IOException`, 2ª retorna ID `1` com `GravacoesReais == 1`!
+1. **Dinheiro com troco (`A22.02` e `A22.06`):** monte carrinho de `R$ 60,30`, selecione **Dinheiro**, digite `100,00` → troco previsto `R$ 39,70`, finaliza exibindo comprovante didático sem valor fiscal e limpa o carrinho gerando novo `Guid`.
+2. **PIX simulado (`A22.02`):** selecione **PIX simulado** → valor diferente do total é recusado (`RegraVendaException`, volta para `Editando`); valor exato confirma com troco `R$ 0,00`.
+3. **Reconexão com MySQL parado (`A22.03` e `A22.05`):** com carrinho montado, pare o MySQL no XAMPP e clique em **Finalizar venda** → tela entra em **`Pendente`** (`pnlEdicao` travado, botão vira **`Retomar tentativa`**, tentar fechar no `X` é bloqueado por `FormClosing`!). Religue o MySQL no XAMPP e clique em **Retomar tentativa** → venda conclui normalmente!
+4. **Simulação de resposta perdida após commit (`A22.04`):** em cópia temporária, lance uma exceção na 1ª execução logo **depois** de `await _vendas.FinalizarVendaAsync(...)`, clique em **Retomar tentativa** e comprove que devolve o **mesmo ID** com apenas **uma** baixa de estoque; restaure o código em seguida.
 
-[Anterior: Aula 21](21-Venda-com-Transacao.md) · [Próxima: Aula 23 — Relatório de vendas](23-Relatorio-de-Vendas.md) · [Índice](README.md)
+Registre todas as evidências da [Aula 22 no Caderno de Atividades](ATIVIDADES-POR-CONCEITO.md#aula-22) no [Caderno de Evidências](CADERNO-DE-EVIDENCIAS.md).
 
-## Atividades por conceito
-
-Realize as atividades da [aula 22 no caderno complementar](ATIVIDADES-POR-CONCEITO.md#aula-22). Cada conceito tem enunciado e critério de aceite. Reúna as evidências em uma entrega por aula, usando os IDs no [caderno de evidências](CADERNO-DE-EVIDENCIAS.md). Essas tarefas integram a prática e a verificação já previstas no encontro.
+[Anterior: Aula 21 — Venda com transação](21-Venda-com-Transacao.md) · [Próxima: Aula 23 — Relatório de vendas](23-Relatorio-de-Vendas.md) · [Índice](README.md)

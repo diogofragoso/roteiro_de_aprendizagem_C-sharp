@@ -1,9 +1,8 @@
--- Aula 11. Execute em uma branch didática vazia, uma única vez.
-BEGIN;
+USE marketflow_db;
+
 CREATE TABLE usuario (
-    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    username varchar(50) NOT NULL UNIQUE CHECK (username = lower(username)),
-    senha_hash text NOT NULL,
-    perfil varchar(20) NOT NULL CHECK (perfil IN ('Administrador', 'Caixa'))
-);
-COMMIT;
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(50) NOT NULL UNIQUE CHECK (username = LOWER(username)),
+    senha_hash TEXT NOT NULL,
+    perfil VARCHAR(20) NOT NULL CHECK (perfil IN ('Administrador', 'Caixa'))
+) ENGINE=InnoDB;

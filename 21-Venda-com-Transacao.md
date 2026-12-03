@@ -1,285 +1,461 @@
-# Aula 21 — Persistência da Venda: Transação Atômica, Bloqueios (`FOR UPDATE`) e Idempotência (`Guid`)
+# Aula 21 — Persistência de Venda ACID no MySQL: Snapshot, `GET_LOCK`, `FOR UPDATE` e Idempotência
 
-**Duração:** 3h30. **Pré-requisito:** [Aula 20](20-Carrinho-do-Caixa.md). **Entrega:** tabelas `venda` e `venda_item` criadas, serviço e repositório transacional de venda implementados, com provas reais de rollback após escrita, disputa concorrente pelo último item e idempotência por `Guid` (`A21.01`–`A21.08`).
+**Duração:** 3h30. **Pré-requisito:** [Aula 20](20-Carrinho-do-Caixa.md). **Entrega:** tabelas `venda` e `venda_item` criadas no MySQL/XAMPP, polimorfismo de pagamento (`IFormaPagamento`), domínio encapsulado de venda (`ItemVenda`, `Venda`, `RegraVendaException`), DTOs (`PedidoItemDto`, `VendaConfirmadaDto`, `ResumoVendaDto`), `IVendaRepository`, `VendaRepository` transacional e `VendaService` completos com provas reais de concorrência, idempotência e rollback (`A21.01`–`A21.08`).
 
 | Bloco | Minutos | Atividade |
 | --- | ---: | --- |
-| Retomada | 15 | Relembrar que o carrinho da Aula 20 vive só na RAM e não reserva estoque |
-| Explicação | 30 | Snapshot histórico, `PedidoItem`, `Guid`, `advisory lock`, `FOR UPDATE` e deadlock |
-| Construção | 60 | Paradas 1 e 2: aplicar `003-vendas.sql`, construir modelos, contrato e `VendaService` |
+| Retomada | 15 | Revisar que o carrinho da Aula 20 vive na RAM e não reserva estoque no banco |
+| Explicação | 30 | Snapshot histórico, `Guid`, `GET_LOCK`/`RELEASE_LOCK`, `FOR UPDATE`, ordenação anti-deadlock |
+| Construção | 60 | Paradas 1 e 2: script `003-vendas.sql`, pagamentos, entidades, DTOs e `RegraVendaException` |
 | Intervalo | 15 | Pausa |
-| Prática | 60 | Paradas 3 e 4: implementar `VendaRepository` transacional e ensaios de concorrência/rollback |
-| Entrega | 30 | Conferir contagens SQL antes/depois e explicar cada etapa da transação |
+| Prática | 60 | Paradas 3 e 4: implementar `IVendaRepository`, `VendaRepository`, `VendaService` e ensaios |
+| Entrega | 30 | Comprovar idempotência, disputa pelo último item, snapshot histórico e rollback após escrita |
 
 ---
 
-## 1. Esquema `database/003-vendas.sql` e os 5 Pilares de Uma Venda Segura
+## 1. Esquema `003-vendas.sql` e os 5 Pilares de Uma Venda Segura no MySQL/MariaDB
+
+Importe [database/003-vendas.sql](database/003-vendas.sql) no phpMyAdmin (ou execute na aba **SQL** **uma única vez**):
 
 ```sql
-BEGIN;
+USE marketflow_db;
 
 CREATE TABLE venda (
-    id         integer       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    operacao   uuid          NOT NULL UNIQUE,
-    usuario_id integer       NOT NULL REFERENCES usuario(id),
-    criado_em  timestamptz   NOT NULL DEFAULT now(),
-    total      numeric(12,2) NOT NULL CHECK (total > 0),
-    recebido   numeric(12,2) NOT NULL CHECK (recebido >= total)
-);
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    operacao CHAR(36) NOT NULL UNIQUE,
+    usuario_id INT NOT NULL,
+    forma_pagamento VARCHAR(20) NOT NULL,
+    criado_em DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
+    total DECIMAL(12,2) NOT NULL CHECK (total > 0),
+    recebido DECIMAL(12,2) NOT NULL,
+    CHECK ((forma_pagamento = 'Dinheiro' AND recebido >= total)
+        OR (forma_pagamento = 'PixSimulado' AND recebido = total)),
+    FOREIGN KEY (usuario_id) REFERENCES usuario(id),
+    INDEX ix_venda_criado_em (criado_em)
+) ENGINE=InnoDB;
 
 CREATE TABLE venda_item (
-    venda_id       integer       NOT NULL REFERENCES venda(id),
-    produto_id     integer       NOT NULL REFERENCES produto(id),
-    nome           varchar(120)  NOT NULL,
-    quantidade     integer       NOT NULL CHECK (quantidade > 0),
-    preco_unitario numeric(10,2) NOT NULL CHECK (preco_unitario > 0),
-    PRIMARY KEY (venda_id, produto_id)
-);
-
-CREATE INDEX ix_venda_criado_em ON venda(criado_em);
-
-COMMIT;
+    venda_id INT NOT NULL,
+    produto_id INT NOT NULL,
+    nome VARCHAR(120) NOT NULL,
+    quantidade INT NOT NULL CHECK (quantidade > 0),
+    preco_unitario DECIMAL(10,2) NOT NULL CHECK (preco_unitario > 0),
+    PRIMARY KEY (venda_id, produto_id),
+    FOREIGN KEY (venda_id) REFERENCES venda(id),
+    FOREIGN KEY (produto_id) REFERENCES produto(id)
+) ENGINE=InnoDB;
 ```
 
 ### Entenda o "Por Quê" de Cada Defesa Antes de Escrever C#
-
-1. **Snapshot Histórico (`A21.01`):** `venda_item` copia `nome` e `preco_unitario` do momento da venda para que futuras alterações de preço nunca mudem comprovantes antigos.
-2. **Autoridade do Preço no Banco (`A21.02`):** `VendaService` envia apenas `PedidoItem(ProdutoId, Quantidade)` — o preço oficial é lido direto da tabela `produto` dentro da transação!
-3. **Idempotência (`Guid` + `pg_advisory_xact_lock`) (`A21.03` e `A21.08`):** se uma mesma tentativa (`operacao`) for reenviada duas vezes (mesmo simultaneamente), o lock serializa as chamadas e a consulta por `operacao` devolve a venda já gravada sem cobrar nem baixar estoque em dobro!
-4. **Concorrência pelo Último Item (`FOR UPDATE`) + Ordenação Anti-Deadlock (`A21.04` e `A21.06`):**
+1. **Snapshot Histórico (`A21.01`):** `venda_item` copia `nome` e `preco_unitario` do momento da compra — se o administrador alterar o preço do Arroz amanhã, a venda antiga preserva o preço original!
+2. **Autoridade do Preço no Banco (`A21.02`):** `VendaService` envia ao repositório apenas `PedidoItemDto(ProdutoId, Quantidade)` — o preço oficial é relido direto da tabela `produto` dentro da transação!
+3. **Idempotência Concorrente com `Guid` + `GET_LOCK` / `RELEASE_LOCK` (`A21.03` e `A21.08`):** se duas requisições simultâneas enviarem o mesmo `Guid operacao`, `BloqueioNomeado.AdquirirAsync` (`GET_LOCK`) serializa ambas; a segunda encontra a venda já gravada em `BuscarOperacaoAsync` e devolve o mesmo `Id` sem cobrar nem baixar estoque duas vezes!
+   - **Atenção crítica no MySQL/MariaDB:** `GET_LOCK` pertence à **conexão** (não é liberado pelo `COMMIT` nem pelo `ROLLBACK`!). Por isso chamamos **`BloqueioNomeado.LiberarAsync`** obrigatoriamente dentro do bloco **`finally`**!
+4. **Disputa pelo Último Item (`FOR UPDATE`) + Ordenação Anti-Deadlock (`A21.04` e `A21.06`):**
    ```mermaid
    sequenceDiagram
        participant C1 as Caixa 1 (Chave A)
-       participant DB as PostgreSQL (Produto 5: Estoque = 1)
+       participant DB as MySQL InnoDB (Produto 5: Estoque = 1)
        participant C2 as Caixa 2 (Chave B)
        C1->>DB: BEGIN + SELECT ... WHERE id=5 FOR UPDATE
-       Note over DB: Linha do Produto 5 TRAVADA pelo Caixa 1!
+       Note over DB: Linha do Produto 5 TRAVADA pelo Caixa 1
        C2->>DB: BEGIN + SELECT ... WHERE id=5 FOR UPDATE
-       Note over C2: Caixa 2 AGUARDA a liberação da linha...
-       C1->>DB: Estoque 1 >= 1 (OK) -> INSERT venda + UPDATE estoque=0 + COMMIT
+       Note over C2: Caixa 2 AGUARDA a liberacao da linha...
+       C1->>DB: Estoque 1 >= 1 -> INSERT venda/item + UPDATE estoque=0 + COMMIT
        DB-->>C1: Venda Confirmada! (Libera bloqueio)
-       Note over DB: Caixa 2 agora lê Estoque = 0!
-       DB-->>C2: Estoque insuficiente -> ROLLBACK!
+       Note over DB: Caixa 2 le Estoque = 0!
+       DB-->>C2: RegraVendaException -> ROLLBACK!
    ```
-   Ordenar `itens.OrderBy(i => i.ProdutoId)` garante que todos os caixas bloqueiem linhas sempre na mesma ordem crescente, eliminando risco de *deadlock*!
-5. **`INSERT ... RETURNING id` (`A21.07`):** devolve atomicamente o ID exato da venda recém-inserida (nunca use `SELECT MAX(id)`!).
+   Ordenar `itens.OrderBy(item => item.ProdutoId)` garante que todos os caixas travem produtos sempre na mesma ordem crescente, prevenindo *deadlock*!
+5. **`cmd.LastInsertedId` (`A21.07`):** lê atomicamente o `AUTO_INCREMENT` gerado naquela sessão (jamais use `SELECT MAX(id)`!).
 
 ---
 
-## 2. Código Completo e Compilável em 4 Paradas (`Ctrl+Shift+B` em cada parada!)
+## 2. Construção em quatro etapas
 
-### Parada 1 — Modelos (`Models/`) e Contrato (`Repositories/IVendaRepository.cs`)
+Compile após criar pagamentos e modelos (etapas 1 e 2) e novamente após completar o serviço, o repositório e a composição (etapas 3 e 4). Os pagamentos da primeira etapa usam `Venda.ValorMaximo`, criado na etapa 2.
 
-Execute [database/003-vendas.sql](database/003-vendas.sql) **uma única vez** no SQL Editor e crie os 4 arquivos:
+### Parada 1 — Polimorfismo de Pagamentos (`Models/Pagamentos/`)
+
+Confirme a subpasta **`Pagamentos`** dentro de **`Models`** e crie os 3 arquivos abaixo (aplicando na prática a interface e polimorfismo estudados na Aula 07!):
+
+#### `Models/Pagamentos/IFormaPagamento.cs`
+```csharp
+namespace MarketFlowApp.Models.Pagamentos;
+
+public interface IFormaPagamento
+{
+    string Codigo { get; }
+    string NomeExibicao { get; }
+    void ValidarPagamento(decimal totalVenda, decimal valorInformado);
+    decimal CalcularTroco(decimal totalVenda, decimal valorInformado);
+}
+```
+
+#### `Models/Pagamentos/PagamentoDinheiro.cs`
+```csharp
+namespace MarketFlowApp.Models.Pagamentos;
+
+public sealed class PagamentoDinheiro : IFormaPagamento
+{
+    public string Codigo => "Dinheiro";
+    public string NomeExibicao => "Dinheiro";
+
+    public void ValidarPagamento(decimal totalVenda, decimal valorInformado)
+    {
+        if (totalVenda <= 0 || totalVenda > Venda.ValorMaximo || valorInformado < totalVenda
+            || valorInformado > Venda.ValorMaximo || decimal.Round(valorInformado, 2) != valorInformado)
+            throw new ArgumentException($"Informe um valor em dinheiro válido para o total de {totalVenda:C}.");
+    }
+
+    public decimal CalcularTroco(decimal totalVenda, decimal valorInformado)
+    {
+        ValidarPagamento(totalVenda, valorInformado);
+        return valorInformado - totalVenda;
+    }
+}
+```
+
+#### `Models/Pagamentos/PagamentoPixSimulado.cs`
+```csharp
+namespace MarketFlowApp.Models.Pagamentos;
+
+public sealed class PagamentoPixSimulado : IFormaPagamento
+{
+    public string Codigo => "PixSimulado";
+    public string NomeExibicao => "PIX simulado";
+
+    public void ValidarPagamento(decimal totalVenda, decimal valorInformado)
+    {
+        if (totalVenda <= 0 || totalVenda > Venda.ValorMaximo || valorInformado != totalVenda
+            || decimal.Round(valorInformado, 2) != valorInformado)
+            throw new ArgumentException($"Informe exatamente {totalVenda:C} para o PIX simulado.");
+    }
+
+    public decimal CalcularTroco(decimal totalVenda, decimal valorInformado)
+    {
+        ValidarPagamento(totalVenda, valorInformado);
+        return 0;
+    }
+}
+```
+
+---
+
+### Parada 2 — Entidades da Venda, Exceção de Domínio e DTOs (`Models/` e `Models/Dtos/`)
+
+#### `Models/RegraVendaException.cs`
+Diferencia uma **recusa conhecida de regra de negócio antes do commit** (estoque insuficiente, produto inativo, valor recebido inválido → o caixa pode voltar a editar!) de uma **falha incerta de rede/MySQL** (o caixa entra em estado `Pendente` na Aula 22!):
 
 ```csharp
-// Models/PedidoItem.cs (NÃO carrega preço da tela!)
-namespace SupermercadoApp.Models;
-public sealed record PedidoItem(int ProdutoId, int Quantidade);
+namespace MarketFlowApp.Models;
 
-// Models/VendaConfirmada.cs
-namespace SupermercadoApp.Models;
-public sealed record VendaConfirmada(int Id, decimal Total, decimal Recebido)
+public sealed class RegraVendaException : InvalidOperationException
+{
+    public RegraVendaException(string mensagem) : base(mensagem)
+    {
+    }
+}
+```
+
+#### `Models/ItemVenda.cs`
+```csharp
+namespace MarketFlowApp.Models;
+
+public sealed class ItemVenda
+{
+    public ItemVenda(Produto produto, int quantidade)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(produto.Id);
+        produto.GarantirDisponibilidade(quantidade);
+        ProdutoId = produto.Id;
+        Nome = produto.Nome;
+        PrecoUnitario = produto.Preco;
+        Quantidade = quantidade;
+    }
+
+    public int ProdutoId { get; private set; }
+    public string Nome { get; private set; }
+    public decimal PrecoUnitario { get; private set; }
+    public int Quantidade { get; private set; }
+    public decimal Subtotal => PrecoUnitario * Quantidade;
+}
+```
+
+#### `Models/Venda.cs`
+```csharp
+using MarketFlowApp.Models.Pagamentos;
+
+namespace MarketFlowApp.Models;
+
+public sealed class Venda : EntidadeBase
+{
+    public const decimal ValorMaximo = 9_999_999_999.99m;
+
+    public Venda(Guid operacao, int usuarioId, IEnumerable<ItemVenda> itens,
+        IFormaPagamento formaPagamento, decimal recebido) : base(0)
+    {
+        if (operacao == Guid.Empty)
+            throw new ArgumentException("Identificador da operação inválido.", nameof(operacao));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(usuarioId);
+        Itens = Array.AsReadOnly(itens.ToArray());
+        if (Itens.Select(item => item.ProdutoId).Distinct().Count() != Itens.Count)
+            throw new ArgumentException("Agrupe os produtos repetidos na venda.");
+
+        Total = Itens.Sum(item => item.Subtotal);
+        if (Total <= 0 || Total > ValorMaximo)
+            throw new InvalidOperationException("O total da venda está fora dos limites.");
+        formaPagamento.ValidarPagamento(Total, recebido);
+        Operacao = operacao;
+        UsuarioId = usuarioId;
+        FormaPagamento = formaPagamento.Codigo;
+        Recebido = recebido;
+    }
+
+    public Guid Operacao { get; private set; }
+    public int UsuarioId { get; private set; }
+    public IReadOnlyList<ItemVenda> Itens { get; }
+    public string FormaPagamento { get; private set; }
+    public decimal Total { get; private set; }
+    public decimal Recebido { get; private set; }
+}
+```
+
+#### Os 3 DTOs de Venda em `Models/Dtos/`:
+```csharp
+// Models/Dtos/PedidoItemDto.cs (NÃO carrega preço da tela!)
+namespace MarketFlowApp.Models.Dtos;
+
+public sealed record PedidoItemDto(int ProdutoId, int Quantidade);
+```
+
+```csharp
+// Models/Dtos/VendaConfirmadaDto.cs
+namespace MarketFlowApp.Models.Dtos;
+
+public sealed record VendaConfirmadaDto(int Id, decimal Total, decimal Recebido, string FormaPagamento)
 {
     public decimal Troco => Recebido - Total;
 }
-
-// Models/ResumoVenda.cs (usado no relatório da Aula 23)
-namespace SupermercadoApp.Models;
-public sealed record ResumoVenda(int Id, DateTime DataUtc, string Operador, decimal Total);
 ```
 
 ```csharp
-// Repositories/IVendaRepository.cs (RelatorioAsync entra na Aula 23!)
-using SupermercadoApp.Models;
+// Models/Dtos/ResumoVendaDto.cs (também usado no relatório da Aula 23)
+namespace MarketFlowApp.Models.Dtos;
 
-namespace SupermercadoApp.Repositories;
+public sealed record ResumoVendaDto(int Id, DateTime CriadoEmUtc, string Username, string FormaPagamento, decimal Total);
+```
+
+Pressione **`Ctrl+Shift+B`** antes de avançar para a Parada 3!
+
+---
+
+### Parada 3 — Contrato `IVendaRepository` e Serviço `VendaService`
+
+#### `Repositories/IVendaRepository.cs` (Versão da Aula 21; `RelatorioAsync` entra na Aula 23)
+```csharp
+using MarketFlowApp.Models.Dtos;
+using MarketFlowApp.Models.Pagamentos;
+
+namespace MarketFlowApp.Repositories;
 
 public interface IVendaRepository
 {
-    Task<VendaConfirmada?> BuscarAsync(Guid operacao);
-    Task<VendaConfirmada> FinalizarAsync(Guid operacao, int usuarioId,
-        IReadOnlyList<PedidoItem> itens, decimal recebido);
+    Task<VendaConfirmadaDto> FinalizarVendaAsync(Guid operacao, int usuarioId,
+        IReadOnlyList<PedidoItemDto> itens, IFormaPagamento formaPagamento, decimal recebido);
 }
 ```
 
-### Parada 2 — Evoluir `Services/VendaService.cs`
-
+#### Evolução de `Services/VendaService.cs`
 ```csharp
-using SupermercadoApp.Models;
-using SupermercadoApp.Repositories;
+using MarketFlowApp.Models;
+using MarketFlowApp.Models.Dtos;
+using MarketFlowApp.Models.Pagamentos;
+using MarketFlowApp.Repositories;
 
-namespace SupermercadoApp.Services;
+namespace MarketFlowApp.Services;
 
-public sealed class VendaService(IVendaRepository vendas, IProdutoRepository produtos)
+public sealed class VendaService
 {
-    public Task<Produto?> BuscarProdutoAsync(Sessao sessao, string codigo)
+    private readonly IVendaRepository _vendas;
+    private readonly IProdutoRepository _produtos;
+
+    public VendaService(IVendaRepository vendas, IProdutoRepository produtos)
     {
-        Permissoes.ExigirCaixa(sessao);
-        return produtos.BuscarCodigoAsync(codigo.Trim());
+        _vendas = vendas;
+        _produtos = produtos;
     }
 
-    public Task<VendaConfirmada?> ConsultarAsync(Sessao sessao, Guid operacao)
+    public Task<Produto?> BuscarProdutoAsync(SessaoUsuario sessao, string codigo)
     {
-        Permissoes.ExigirCaixa(sessao);
-        return vendas.BuscarAsync(operacao);
+        AutorizacaoService.ExigirCaixa(sessao);
+        codigo = codigo.Trim();
+        if (codigo.Length is < 1 or > 30)
+            throw new ArgumentException("Informe um código de 1 a 30 caracteres.");
+        return _produtos.BuscarCodigoAsync(codigo);
     }
 
-    public Task<VendaConfirmada> FinalizarAsync(Sessao sessao, Guid operacao,
-        IReadOnlyList<ItemCarrinho> itens, decimal recebido)
+    public Task<VendaConfirmadaDto> FinalizarVendaAsync(SessaoUsuario sessao, Guid operacao,
+        IReadOnlyList<ItemCarrinho> itens, IFormaPagamento formaPagamento, decimal recebido)
     {
-        Permissoes.ExigirCaixa(sessao);
+        AutorizacaoService.ExigirCaixa(sessao);
+        if (operacao == Guid.Empty || itens.Count == 0 || itens.Any(item => item.Quantidade <= 0)
+            || itens.Select(item => item.ProdutoId).Distinct().Count() != itens.Count)
+            throw new RegraVendaException("Adicione itens válidos e agrupe os produtos repetidos antes de finalizar.");
 
-        if (operacao == Guid.Empty || itens.Count == 0 || itens.Any(i => i.Quantidade <= 0))
-            throw new ArgumentException("Adicione itens válidos antes de finalizar.");
-
-        if (itens.Select(i => i.ProdutoId).Distinct().Count() != itens.Count)
-            throw new ArgumentException("Agrupe os produtos repetidos no carrinho.");
-
-        if (recebido < 0 || recebido > 9999999999.99m || decimal.Round(recebido, 2) != recebido)
-            throw new ArgumentException("Valor recebido inválido.");
-
-        // Converte para PedidoItem(ProdutoId, Quantidade): preço oficial vem do banco!
-        return vendas.FinalizarAsync(operacao, sessao.Id,
-            itens.Select(i => new PedidoItem(i.ProdutoId, i.Quantidade)).ToArray(), recebido);
+        var pedidos = itens.Select(item => new PedidoItemDto(item.ProdutoId, item.Quantidade)).ToArray();
+        return _vendas.FinalizarVendaAsync(operacao, sessao.Id, pedidos, formaPagamento, recebido);
     }
 }
 ```
 
-### Parada 3 — `Repositories/VendaRepository.cs` Completo + Composição em `Program.cs`
+---
+
+### Parada 4 — `Repositories/VendaRepository.cs` Transacional Completo + `Program.cs`
 
 ```csharp
-using Npgsql;
-using SupermercadoApp.Models;
+using MarketFlowApp.Infrastructure;
+using MarketFlowApp.Models;
+using MarketFlowApp.Models.Dtos;
+using MarketFlowApp.Models.Pagamentos;
+using MySqlConnector;
 
-namespace SupermercadoApp.Repositories;
+namespace MarketFlowApp.Repositories;
 
-public sealed class VendaRepository(NpgsqlDataSource banco) : IVendaRepository
+public sealed class VendaRepository : IVendaRepository
 {
-    public async Task<VendaConfirmada?> BuscarAsync(Guid operacao)
+    private readonly MySqlDataSource _banco;
+
+    public VendaRepository(MySqlDataSource banco) => _banco = banco;
+
+    public async Task<VendaConfirmadaDto> FinalizarVendaAsync(Guid operacao, int usuarioId,
+        IReadOnlyList<PedidoItemDto> itens, IFormaPagamento formaPagamento, decimal recebido)
     {
-        await using var cmd = banco.CreateCommand(
-            "SELECT id, total, recebido FROM venda WHERE operacao=@op");
-        cmd.Parameters.AddWithValue("op", operacao);
-        await using var r = await cmd.ExecuteReaderAsync();
-        return await r.ReadAsync() ? new(r.GetInt32(0), r.GetDecimal(1), r.GetDecimal(2)) : null;
+        string chave = $"marketflow:venda:{operacao:D}";
+        await using var conexao = await _banco.OpenConnectionAsync();
+        await BloqueioNomeado.AdquirirAsync(conexao, chave);
+        try
+        {
+            await using var transacao = await conexao.BeginTransactionAsync();
+            var confirmada = await BuscarOperacaoAsync(conexao, transacao, operacao, usuarioId);
+            if (confirmada is not null)
+                return confirmada;
+
+            var confirmados = new List<ItemVenda>();
+            foreach (var item in itens.OrderBy(item => item.ProdutoId))
+            {
+                await using var cmd = new MySqlCommand("""
+                    SELECT id, codigo, nome, preco, estoque, ativo FROM produto WHERE id = @id FOR UPDATE
+                    """, conexao, transacao);
+                cmd.Parameters.AddWithValue("id", item.ProdutoId);
+                await using var leitor = await cmd.ExecuteReaderAsync();
+                if (!await leitor.ReadAsync())
+                    throw new RegraVendaException("Um produto do carrinho foi removido.");
+                var produto = ProdutoRepository.Ler(leitor);
+                if (!produto.Ativo || produto.Estoque < item.Quantidade)
+                    throw new RegraVendaException($"Produto {produto.Codigo} inativo ou com estoque insuficiente.");
+                confirmados.Add(new ItemVenda(produto, item.Quantidade));
+            }
+
+            Venda venda;
+            try
+            {
+                venda = new Venda(operacao, usuarioId, confirmados, formaPagamento, recebido);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                throw new RegraVendaException(ex.Message);
+            }
+
+            int vendaId = await InserirVendaAsync(conexao, transacao, venda);
+            foreach (var item in venda.Itens)
+            {
+                await using (var cmdItem = new MySqlCommand("""
+                    INSERT INTO venda_item(venda_id, produto_id, nome, quantidade, preco_unitario)
+                    VALUES (@venda, @produto, @nome, @qtd, @preco)
+                    """, conexao, transacao))
+                {
+                    cmdItem.Parameters.AddWithValue("venda", vendaId);
+                    cmdItem.Parameters.AddWithValue("produto", item.ProdutoId);
+                    cmdItem.Parameters.AddWithValue("nome", item.Nome);
+                    cmdItem.Parameters.AddWithValue("qtd", item.Quantidade);
+                    cmdItem.Parameters.AddWithValue("preco", item.PrecoUnitario);
+                    await cmdItem.ExecuteNonQueryAsync();
+                }
+
+                await using (var cmdEstoque = new MySqlCommand("""
+                    UPDATE produto SET estoque = estoque - @qtd
+                    WHERE id = @produto AND estoque >= @qtd
+                    """, conexao, transacao))
+                {
+                    cmdEstoque.Parameters.AddWithValue("produto", item.ProdutoId);
+                    cmdEstoque.Parameters.AddWithValue("qtd", item.Quantidade);
+                    if (await cmdEstoque.ExecuteNonQueryAsync() != 1)
+                        throw new RegraVendaException($"Estoque insuficiente ao baixar o produto {item.Nome}.");
+                }
+
+                var movimento = new MovimentoEstoque(item.ProdutoId, venda.UsuarioId, -item.Quantidade, "Venda");
+                await ProdutoRepository.RegistrarMovimentoAsync(conexao, transacao, movimento);
+            }
+            await transacao.CommitAsync();
+            return new VendaConfirmadaDto(vendaId, venda.Total, venda.Recebido, venda.FormaPagamento);
+        }
+        finally
+        {
+            await BloqueioNomeado.LiberarAsync(conexao, chave);
+        }
     }
 
-    public async Task<VendaConfirmada> FinalizarAsync(Guid operacao, int usuarioId,
-        IReadOnlyList<PedidoItem> itens, decimal recebido)
+    private static async Task<VendaConfirmadaDto?> BuscarOperacaoAsync(MySqlConnection conexao,
+        MySqlTransaction transacao, Guid operacao, int usuarioId)
     {
-        // 1. Conexão dedicada + Transação ACID:
-        await using var conexao = await banco.OpenConnectionAsync();
-        await using var transacao = await conexao.BeginTransactionAsync();
+        await using var cmd = new MySqlCommand("""
+            SELECT id, usuario_id, total, recebido, forma_pagamento FROM venda WHERE operacao = @operacao
+            """, conexao, transacao);
+        cmd.Parameters.AddWithValue("operacao", operacao.ToString("D"));
+        await using var leitor = await cmd.ExecuteReaderAsync();
+        if (!await leitor.ReadAsync())
+            return null;
+        if (leitor.GetInt32(1) != usuarioId)
+            throw new RegraVendaException("Esta operação pertence a outra sessão de caixa.");
+        return new VendaConfirmadaDto(leitor.GetInt32(0), leitor.GetDecimal(2), leitor.GetDecimal(3), leitor.GetString(4));
+    }
 
-        // 2. Advisory lock: serializa tentativas simultâneas da MESMA chave Guid:
-        await using (var trava = new NpgsqlCommand(
-            "SELECT pg_advisory_xact_lock(hashtextextended(@op, 0))", conexao, transacao))
-        {
-            trava.Parameters.AddWithValue("op", operacao.ToString());
-            await trava.ExecuteNonQueryAsync();
-        }
-
-        // 3. Idempotência: se essa operação já foi gravada, devolve sem duplicar!
-        await using (var consulta = new NpgsqlCommand(
-            "SELECT id, total, recebido FROM venda WHERE operacao=@op AND usuario_id=@usuario",
-            conexao, transacao))
-        {
-            consulta.Parameters.AddWithValue("op", operacao);
-            consulta.Parameters.AddWithValue("usuario", usuarioId);
-            await using var r = await consulta.ExecuteReaderAsync();
-            if (await r.ReadAsync())
-                return new(r.GetInt32(0), r.GetDecimal(1), r.GetDecimal(2));
-        }
-
-        // 4. Bloqueio de linhas em ordem crescente (FOR UPDATE -> anti-deadlock e anti-estoque negativo):
-        var confirmados = new List<ItemCarrinho>();
-        foreach (var item in itens.OrderBy(i => i.ProdutoId))
-        {
-            await using var cmd = new NpgsqlCommand("""
-                SELECT nome, preco, estoque, ativo FROM produto WHERE id=@id FOR UPDATE
-                """, conexao, transacao);
-            cmd.Parameters.AddWithValue("id", item.ProdutoId);
-            await using var r = await cmd.ExecuteReaderAsync();
-            if (!await r.ReadAsync() || !r.GetBoolean(3) || r.GetInt32(2) < item.Quantidade)
-                throw new InvalidOperationException("Produto inativo ou estoque insuficiente. Revise o carrinho.");
-
-            confirmados.Add(new(item.ProdutoId, r.GetString(0), r.GetDecimal(1), item.Quantidade));
-        }
-
-        // 5. Recalcula total oficial pelo banco e confere valor recebido:
-        decimal total = confirmados.Sum(i => i.Subtotal);
-        if (total <= 0 || total > 9999999999.99m || recebido < total)
-            throw new InvalidOperationException($"Total atualizado: {total:C}. Valor recebido insuficiente ou total inválido.");
-
-        // 6. Grava cabeçalho capturando o ID gerado atomicamente com RETURNING id:
-        int vendaId;
-        await using (var cmd = new NpgsqlCommand("""
-            INSERT INTO venda(operacao, usuario_id, total, recebido)
-            VALUES (@op, @usuario, @total, @recebido) RETURNING id
-            """, conexao, transacao))
-        {
-            cmd.Parameters.AddWithValue("op", operacao);
-            cmd.Parameters.AddWithValue("usuario", usuarioId);
-            cmd.Parameters.AddWithValue("total", total);
-            cmd.Parameters.AddWithValue("recebido", recebido);
-            vendaId = (int)(await cmd.ExecuteScalarAsync())!;
-        }
-
-        // 7. Grava snapshot dos itens, baixa estoque e registra movimento negativo na MESMA transação:
-        foreach (var item in confirmados)
-        {
-            await using var cmd = new NpgsqlCommand("""
-                INSERT INTO venda_item(venda_id, produto_id, nome, quantidade, preco_unitario)
-                VALUES (@venda, @produto, @nome, @q, @preco);
-                UPDATE produto SET estoque=estoque-@q WHERE id=@produto;
-                INSERT INTO movimento_estoque(produto_id, usuario_id, quantidade, motivo)
-                VALUES (@produto, @usuario, -@q, 'Venda');
-                """, conexao, transacao);
-            cmd.Parameters.AddWithValue("venda", vendaId);
-            cmd.Parameters.AddWithValue("produto", item.ProdutoId);
-            cmd.Parameters.AddWithValue("nome", item.Nome);
-            cmd.Parameters.AddWithValue("q", item.Quantidade);
-            cmd.Parameters.AddWithValue("preco", item.Preco);
-            cmd.Parameters.AddWithValue("usuario", usuarioId);
-            await cmd.ExecuteNonQueryAsync();
-        }
-
-        // 8. Commit único: ou TUDO acima é salvo junto, ou TUDO sofre rollback!
-        await transacao.CommitAsync();
-        return new(vendaId, total, recebido);
+    private static async Task<int> InserirVendaAsync(MySqlConnection conexao, MySqlTransaction transacao, Venda venda)
+    {
+        await using var cmd = new MySqlCommand("""
+            INSERT INTO venda(operacao, usuario_id, forma_pagamento, total, recebido)
+            VALUES (@operacao, @usuario, @forma, @total, @recebido)
+            """, conexao, transacao);
+        cmd.Parameters.AddWithValue("operacao", venda.Operacao.ToString("D"));
+        cmd.Parameters.AddWithValue("usuario", venda.UsuarioId);
+        cmd.Parameters.AddWithValue("forma", venda.FormaPagamento);
+        cmd.Parameters.AddWithValue("total", venda.Total);
+        cmd.Parameters.AddWithValue("recebido", venda.Recebido);
+        await cmd.ExecuteNonQueryAsync();
+        return checked((int)cmd.LastInsertedId);
     }
 }
 ```
 
-Em **`Program.cs`**, atualize a composição:
+Em **`Program.cs`**, atualize a criação do serviço:
 ```csharp
-var vendaService = new VendaService(new VendaRepository(banco), produtosRepo);
+var vendaService = new VendaService(new VendaRepository(banco), produtos);
 ```
 
-### Parada 4 — Botão Controlado de Teste em `FormCaixa` e Ensaios Reais (`A21.01`–`A21.08`)
+---
 
-Adicione temporariamente em `FormCaixa.cs` o campo `private Guid operacao = Guid.NewGuid();` e este botão de ensaio *(será substituído pela tela definitiva de pagamento na Aula 22)*:
+## 3. Laboratório em dupla (`A21.01`–`A21.08`)
 
-```csharp
-Ui.Botao(p, "Teste controlado: recebido 100 / mesma chave", async (_, _) =>
-    await Ui.ExecutarAsync(async () =>
-    {
-        var resultado = await vendas.FinalizarAsync(sessao, operacao, carrinho.Itens, 100m);
-        MessageBox.Show($"Venda {resultado.Id}; total {resultado.Total:C}; operacao {operacao}");
-    }));
-```
+O formulário da Aula 20 ainda monta apenas o carrinho. Para executar os cenários desta aula antes de criar o botão de finalização, use a suíte do projeto de referência. Abra outro terminal na raiz da apostila, prepare uma **instância MariaDB descartável** em outra porta com os scripts 000 a 003, e defina `MARKETFLOW_DB` nesse terminal para a instância de teste. Rode `dotnet run --project tests/MarketFlowApp.Verificacoes -c Release -- --integracao`. A suíte prepara as contas e os produtos e executa as duas chamadas concorrentes. O banco em que você vem construindo o exercício continua disponível para a Aula 22.
 
-Execute e comprove no SQL Editor (antes e depois):
-1. **Idempotência (`A21.03`):** clique 2 vezes no botão de teste → retorna o **mesmo ID** e apenas **uma** baixa!
-2. **Snapshot histórico (`A21.01`):** altere o preço do produto como Admin e confira que `venda_item.preco_unitario` preservou o valor original.
-3. **Último item concorrente (`A21.06`):** produto com estoque `1`, dois caixas com chaves distintas → 1 confirma, 1 recusa, saldo `0`, sem cabeçalho órfão!
-4. **Rollback real após escrita (`A21.05`):** siga o gatilho controlado de [VALIDACAO-MANUAL.md](VALIDACAO-MANUAL.md#rollback-após-alteração-real), comprove que todas as tabelas voltaram às contagens iniciais e remova o gatilho.
+Para o teste com gatilho, siga o roteiro abaixo em outra base vazia. A suíte exige tabela `usuario` vazia na entrada. Após construir a tela na Aula 22, reproduza a disputa e o snapshot com seu próprio aplicativo.
 
-Consulte também: [Bloqueios no PostgreSQL](https://www.postgresql.org/docs/current/explicit-locking.html).
+1. **Snapshot histórico (`A21.01`):** após confirmar uma venda, altere o nome e o preço do produto como Administrador e comprove no phpMyAdmin (`SELECT * FROM venda_item;`) que os valores históricos não mudaram.
+2. **Idempotência (`A21.03` e `A21.08`):** dispare duas chamadas para `FinalizarVendaAsync` com o **mesmo `Guid`** (inclusive com `Task.WhenAll`) → ambas retornam o **mesmo `Id`** e ocorre apenas **uma** baixa de estoque!
+3. **Disputa pelo último item (`A21.06`):** produto com saldo `1`, dois caixas com `Guid`s distintos → apenas 1 venda confirma, a outra lança `RegraVendaException`, saldo final `0` e zero cabeçalhos órfãos.
+4. **Rollback após escrita (`A21.05`):** siga o gatilho controlado em [VALIDACAO-MANUAL.md](VALIDACAO-MANUAL.md#rollback-de-venda-após-escrita), comprovando que o `INSERT` de cabeçalho, o `INSERT` de item e o `UPDATE` de estoque são integralmente desfeitos quando o movimento de saída falha!
 
-[Anterior: Aula 20](20-Carrinho-do-Caixa.md) · [Próxima: Aula 22 — Finalização e troco](22-Finalizacao-e-Troco.md) · [Índice](README.md)
+Registre todas as evidências da [Aula 21 no Caderno de Atividades](ATIVIDADES-POR-CONCEITO.md#aula-21) no [Caderno de Evidências](CADERNO-DE-EVIDENCIAS.md).
 
-## Atividades por conceito
-
-Realize as atividades da [aula 21 no caderno complementar](ATIVIDADES-POR-CONCEITO.md#aula-21). Cada conceito tem enunciado e critério de aceite. Reúna as evidências em uma entrega por aula, usando os IDs no [caderno de evidências](CADERNO-DE-EVIDENCIAS.md). Essas tarefas integram a prática e a verificação já previstas no encontro.
+[Anterior: Aula 20 — Carrinho do caixa](20-Carrinho-do-Caixa.md) · [Próxima: Aula 22 — Finalização, troco e estados](22-Finalizacao-e-Troco.md) · [Índice](README.md)

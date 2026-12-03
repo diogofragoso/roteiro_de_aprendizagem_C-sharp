@@ -1,28 +1,17 @@
-# Validação da entrega
+# Validação do MarketFlow e da trilha
 
-Data: 16/10/2026. Ambiente local: Windows x64, SDK .NET 8.0.418, runtime .NET 8 instalado. Este registro distingue verificações executadas de testes que dependem do laboratório.
-
-## Executado
+Data da revisão: 3 de dezembro de 2026. Ambiente de execução: Windows x64, SDK .NET 8.0.100, MariaDB 10.11.16 fornecido pelo XAMPP. A validação de banco usou uma instância isolada.
 
 | Verificação | Resultado |
 | --- | --- |
-| Capítulos numerados de 01 a 20 | 20 capítulos, sem lacunas |
-| Tempo por capítulo | Cada tabela soma 210 minutos; 4.200 minutos no total |
-| Links Markdown locais | Destinos existentes |
-| Delimitadores de código nos capítulos | Sem blocos abertos |
-| `git diff --check` | Sem erros de espaços ou quebras de linha |
-| `dotnet build Supermercado.sln -c Release` | Sucesso, zero avisos e zero erros |
-| `dotnet run --project tests/SupermercadoApp.Verificacoes -c Release --no-build` | 35 verificações aprovadas |
-| Código do login com Designer da aula 09 | Compilado com Designer mínimo, zero avisos e zero erros |
-| Construção das janelas | Login, administrador, caixa, produtos, relatório e usuários sem exceção no teste local |
-| `dotnet publish src/SupermercadoApp/SupermercadoApp.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish` | Pasta autocontida gerada com sucesso |
+| Compilação da solução em Debug e Release | Zero avisos e zero erros |
+| Console com Fakes e construção dos seis formulários | 11 verificações aprovadas |
+| Scripts 000 a 004 | Aplicados no MariaDB |
+| Integração de cadastro, reposição e sessão | Aprovada, incluindo concorrência na preparação do administrador e rollback de reposição |
+| Integração de venda | Aprovada, incluindo mesmo Guid em duas chamadas, disputa por última unidade, snapshot e rollback depois de executar gravações |
+| Consulta de relatório | Validada com fim exclusivo, DateTime UTC e faturamento |
+| Trilha e referência | 25 aulas de 210 minutos, 136 IDs únicos, links locais e 61 arquivos idênticos entre os repositórios |
+| Recuperação | 21 checkpoints compilados, consoles 00–04 executados e verificações finais aprovadas |
+| Publicação win-x64 | Pasta autocontida gerada, com executável, runtime e modelo JSON |
 
-As verificações automáticas cobrem cálculo e alteração do carrinho, validações de cadastro/reposição, verificação de hash, separação de perfis, parâmetros de pedido e período de relatório. Utilizam repositórios em memória. O teste das janelas constrói os controles; não opera cliques, rede ou banco.
-
-## Dependente do laboratório
-
-Ainda não executados nesta entrega: criação remota de projeto/branch Neon, execução dos scripts em PostgreSQL, login e CRUD com conexão real, transações e concorrência contra o banco, falha de rede no intervalo após commit e uso da pasta publicada por um estudante fora da IDE.
-
-Esses casos têm preparação, ações e resultados esperados em [VALIDACAO-MANUAL.md](VALIDACAO-MANUAL.md). Nenhum resultado de integração remota é inferido da compilação ou dos fakes.
-
-A execução da publicação gerou arquivos em `artifacts/publish`, ignorados pelo Git. Não foi feita distribuição externa. Os arquivos preexistentes `package-lock.json` e `.vscode` não fazem parte da implementação didática e foram preservados.
+Use [Validação Manual](VALIDACAO-MANUAL.md) para documentar abertura visual no Designer, uso das telas em dupla, reconexão real e teste em outra máquina com a pasta publicada. A construção dos seis formulários foi exercitada em execução automatizada.

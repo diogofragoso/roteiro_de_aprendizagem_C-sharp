@@ -1,47 +1,30 @@
-# Aula 14 — Autenticação Segura com Hash, Salt, `record`, `enum` e SQL Parametrizado
+# Aula 14 — Autenticação Segura com Hash + Salt, POO (`EntidadeBase` vs `record`) e SQL Parametrizado
 
-**Duração:** 3h30. **Pré-requisito:** [Aula 13](13-Conectando-Banco-Dados.md), tabela `usuario` vazia e `SELECT 1` funcionando. **Entrega:** primeiro administrador cadastrado com hash+salt via `--preparar-admin` e `FormLogin` autenticando credenciais reais por `AutenticacaoService` e `UsuarioRepository`, sem jamais expor senhas ou hashes para as telas (`A14.01`–`A14.08`).
+**Duração:** 3h30. **Pré-requisito:** [Aula 13](13-Conectando-Banco-Dados.md), tabela `usuario` vazia e `SELECT 1` funcionando. **Entrega:** hierarquia `EntidadeBase` → `Usuario`, DTO imutável `SessaoUsuario`, `BloqueioNomeado`, repositório SQL parametrizado, `AutenticacaoService` com `PasswordHasher<string>`, primeiro administrador criado via `--preparar-admin` e login funcional em `FormLogin` sem jamais expor senhas ou hashes (`A14.01`–`A14.08`).
 
 | Bloco | Minutos | Atividade |
 | --- | ---: | --- |
-| Retomada | 15 | Conferir `SELECT 1` e planejar a remoção do acesso direto ao banco na tela |
-| Explicação | 30 | `enum`, `record`, `sealed`, construtor primário, `Task<T?>`, SQL parametrizado e Hash+Salt |
-| Construção | 60 | Paradas 1 e 2: construir modelos e repositório SQL parametrizado de usuários |
+| Retomada | 15 | Revisar conexão assíncrona da Aula 13 e separar responsabilidades de autenticação |
+| Explicação | 30 | `abstract class` (`EntidadeBase`), Entidade (`class`) vs DTO (`record`), SQL parametrizado e Hash+Salt |
+| Construção | 60 | Paradas 1 e 2: modelos (`Models`), `BloqueioNomeado` e `UsuarioRepository` |
 | Intervalo | 15 | Pausa |
-| Prática | 60 | Paradas 3 e 4: instalar `Identity.Core`, construir `AutenticacaoService`, `Ui` e ligar `FormLogin` |
-| Entrega | 30 | Preparar 1º admin (`--preparar-admin`), testar login, normalização e conferir no SQL Editor |
+| Prática | 60 | Paradas 3 e 4: `Identity.Core`, `AutenticacaoService`, `AutorizacaoService`, `FormLogin` e `Program` |
+| Entrega | 30 | Criar 1º admin (`--preparar-admin`), testar casos válidos/inválidos e conferir no phpMyAdmin |
 
 ---
 
-## 1. Novos Recursos de C# e Segurança (Com Exemplos Práticos Antes do Projeto)
+## 1. Melhores Práticas de POO e Segurança Aplicadas Hoje
 
-### 1.1 `enum`, `record`, `sealed` e Construtor Primário (`A14.01` e `A14.03`)
-- **`enum`:** conjunto fechado de opções nomeadas (impede erros de digitação como `"Admnistrador"`).
-- **`record`:** sintaxe moderna para criar classes imutáveis focadas em transportar dados em **uma única linha**!
-- **`sealed`:** impede que outra classe herde dela *(atenção: `sealed` bloqueia herança, não é sinônimo de imutabilidade)*.
-- **Construtor Primário (C# 12+):** compara exatamente estas duas formas equivalentes:
-
-```csharp
-// Forma tradicional (Aula 07–08):
-public sealed class MeuServicoTradicional
-{
-    private readonly IUsuarioRepository usuarios;
-    public MeuServicoTradicional(IUsuarioRepository usuarios) { this.usuarios = usuarios; }
-}
-
-// Forma moderna com Construtor Primário (100% equivalente e mais enxuta!):
-public sealed class MeuServicoModerno(IUsuarioRepository usuarios)
-{
-    // 'usuarios' já pode ser usado diretamente em todos os métodos da classe!
-}
-```
+### 1.1 Quando Usar `class` Encapsulada vs `record` (DTO)? (`A14.01` e `A14.03`)
+- **Entidade de Domínio (`class` herdando de `EntidadeBase`):** representa algo com **identidade no banco (`Id`)** e **regras que protegem seu estado** (`Usuario`, `Produto`, `Venda`). Usa `sealed` quando não deve ter novas subclasses, propriedades com `private set` e métodos que validam invariantes.
+- **DTO (`public sealed record`):** envelope imutável de 1 linha usado **exclusivamente para transportar dados seguros entre camadas**. `SessaoUsuario` leva apenas `(Id, Username, Perfil)` para as telas — **a `SenhaHash` nunca sai da camada de serviço!**
 
 ### 1.2 SQL Parametrizado vs SQL Injection (`A14.04`)
-- **❌ Vulnerável:** `$"SELECT * FROM usuario WHERE username = '{nome}'"` → digitar `' OR '1'='1` altera a lógica do comando SQL!
-- **✅ Seguro:** `WHERE username = @nome` + `cmd.Parameters.AddWithValue("nome", username)`. Mesmo que o usuário digite apóstrofos (`'`), o banco trata tudo apenas como dado textual inofensivo!
+- **❌ Vulnerável:** `$"SELECT * FROM usuario WHERE username = '{nome}'"` → um apóstrofo `'` altera a instrução SQL!
+- **✅ Seguro:** `WHERE username = @username` + `cmd.Parameters.AddWithValue("username", username)`. O valor é enviado separadamente como dado literal.
 
-### 1.3 Hash + Salt com `PasswordHasher<string>` (Experimento Prático — `A14.05`)
-**Não existe "descriptografar" um hash!** O `PasswordHasher<string>` combina a senha com um **salt** (tempero aleatório diferente a cada geração). Veja o que acontece ao rodar este microteste local:
+### 1.3 Hash + Salt com `PasswordHasher<string>` (Microexperimento — `A14.05`)
+**Não existe "descriptografar" um hash!** O `PasswordHasher<string>` mistura cada senha com um **salt** aleatório (PBKDF2), gerando textos diferentes para a mesma senha:
 
 ```csharp
 using Microsoft.AspNetCore.Identity;
@@ -50,8 +33,7 @@ var hasher = new PasswordHasher<string>();
 string hash1 = hasher.HashPassword("admin", "SenhaDidatica123");
 string hash2 = hasher.HashPassword("admin", "SenhaDidatica123");
 
-// Os dois hashes são DIFERENTES por causa do salt aleatório, mas AMBOS validam a mesma senha!
-Console.WriteLine($"Hashes iguais? {hash1 == hash2}"); // False!
+Console.WriteLine($"Hashes diferentes? {hash1 != hash2}"); // True (por causa do salt!)
 Console.WriteLine(hasher.VerifyHashedPassword("admin", hash1, "SenhaDidatica123")); // Success
 Console.WriteLine(hasher.VerifyHashedPassword("admin", hash2, "SenhaDidatica123")); // Success
 Console.WriteLine(hasher.VerifyHashedPassword("admin", hash1, "SenhaErrada99999")); // Failed
@@ -61,324 +43,448 @@ Console.WriteLine(hasher.VerifyHashedPassword("admin", hash1, "SenhaErrada99999"
 
 ## 2. Construção Completa em 4 Paradas Compiláveis (`Ctrl+Shift+B` em cada parada!)
 
-> [!IMPORTANT]
-> **Compile (`Ctrl+Shift+B`) ao final de cada parada!** Só avance para a próxima parada quando a anterior estiver com zero erros.
+### Parada 1 — Modelos de Domínio e DTO (`Models/` e `Models/Dtos/`) (`A14.01`)
 
-### Parada 1 — Modelos (`Models/`) (`A14.01`)
+Confirme que a subpasta **`Dtos`** existe dentro de **`Models`**, e crie os **4 arquivos** abaixo:
 
-Crie 3 arquivos em `Models/` (`Shift+Alt+C`). Repare na **separação de segurança**: `Credencial` carrega `SenhaHash` e nunca chega às telas; `Sessao` não tem senha nem hash!
-
+#### Arquivo 1: `Models/EntidadeBase.cs` (Classe Abstrata Base para Herança de Entidades)
 ```csharp
-// Models/Perfil.cs
-namespace SupermercadoApp.Models;
+namespace MarketFlowApp.Models;
 
-public enum Perfil
+public abstract class EntidadeBase
+{
+    protected EntidadeBase(int id)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(id);
+        Id = id;
+    }
+
+    public int Id { get; }
+    public bool EhNovo => Id == 0;
+}
+```
+
+#### Arquivo 2: `Models/PerfilUsuario.cs`
+```csharp
+namespace MarketFlowApp.Models;
+
+public enum PerfilUsuario
 {
     Administrador,
     Caixa
 }
 ```
 
+#### Arquivo 3: `Models/Usuario.cs` (Entidade Encapsulada)
 ```csharp
-// Models/Credencial.cs (usado APENAS entre UsuarioRepository e AutenticacaoService!)
-namespace SupermercadoApp.Models;
+namespace MarketFlowApp.Models;
 
-public sealed record Credencial(int Id, string Username, string SenhaHash, Perfil Perfil);
-```
-
-```csharp
-// Models/Sessao.cs (único dado devolvido para as Views — SEM senha nem hash!)
-namespace SupermercadoApp.Models;
-
-public sealed record Sessao(int Id, string Username, Perfil Perfil);
-```
-
----
-
-### Parada 2 — Contrato e Repositório Parametrizado (`Repositories/`) (`A14.02` e `A14.04`)
-
-#### `Repositories/IUsuarioRepository.cs`
-
-```csharp
-using SupermercadoApp.Models;
-
-namespace SupermercadoApp.Repositories;
-
-public interface IUsuarioRepository
+public sealed class Usuario : EntidadeBase
 {
-    Task<Credencial?> BuscarAsync(string username); // '?' indica que pode retornar null se não existir
-    Task CriarAsync(string username, string hash, Perfil perfil);
-    Task AtualizarHashAsync(int id, string hash);
-    Task<bool> ExisteAsync();
-}
-```
-
-#### `Repositories/UsuarioRepository.cs`
-
-```csharp
-using Npgsql;
-using SupermercadoApp.Models;
-
-namespace SupermercadoApp.Repositories;
-
-public sealed class UsuarioRepository(NpgsqlDataSource banco) : IUsuarioRepository
-{
-    public async Task<Credencial?> BuscarAsync(string username)
+    public Usuario(int id, string username, string senhaHash, PerfilUsuario perfil) : base(id)
     {
-        await using var cmd = banco.CreateCommand("""
-            SELECT id, username, senha_hash, perfil
-            FROM usuario
-            WHERE username = @nome
-            """);
-        cmd.Parameters.AddWithValue("nome", username);
+        username = NormalizarUsername(username);
+        ArgumentException.ThrowIfNullOrWhiteSpace(senhaHash);
+        if (!Enum.IsDefined(perfil))
+            throw new ArgumentException("Perfil inválido.", nameof(perfil));
 
-        await using var leitor = await cmd.ExecuteReaderAsync();
-        if (!await leitor.ReadAsync())
-            return null; // Usuário não encontrado -> serviço recusa sem estourar NullReferenceException!
-
-        return new Credencial(
-            leitor.GetInt32(0),
-            leitor.GetString(1),
-            leitor.GetString(2),
-            Enum.Parse<Perfil>(leitor.GetString(3)));
+        Username = username;
+        SenhaHash = senhaHash;
+        Perfil = perfil;
     }
 
-    public async Task CriarAsync(string username, string hash, Perfil perfil)
-    {
-        await using var cmd = banco.CreateCommand("""
-            INSERT INTO usuario(username, senha_hash, perfil)
-            VALUES (@nome, @hash, @perfil)
-            """);
-        cmd.Parameters.AddWithValue("nome", username);
-        cmd.Parameters.AddWithValue("hash", hash);
-        cmd.Parameters.AddWithValue("perfil", perfil.ToString());
-        await cmd.ExecuteNonQueryAsync();
-    }
+    public string Username { get; private set; }
+    public string SenhaHash { get; private set; }
+    public PerfilUsuario Perfil { get; private set; }
 
-    public async Task AtualizarHashAsync(int id, string hash)
-    {
-        await using var cmd = banco.CreateCommand(
-            "UPDATE usuario SET senha_hash = @hash WHERE id = @id");
-        cmd.Parameters.AddWithValue("hash", hash);
-        cmd.Parameters.AddWithValue("id", id);
-        await cmd.ExecuteNonQueryAsync();
-    }
-
-    public async Task<bool> ExisteAsync()
-    {
-        await using var cmd = banco.CreateCommand("SELECT EXISTS(SELECT 1 FROM usuario)");
-        return (bool)(await cmd.ExecuteScalarAsync())!;
-    }
-}
-```
-
----
-
-### Parada 3 — Instalar `Microsoft.Extensions.Identity.Core` e Criar `Services/AutenticacaoService.cs`
-
-1. No **Visual Studio 2022**, clique direito em `SupermercadoApp` → **Gerenciar Pacotes do NuGet** → procure e instale **`Microsoft.Extensions.Identity.Core`** (versão compatível com o SDK da turma).
-2. Crie **`Services/AutenticacaoService.cs`**:
-
-```csharp
-using Microsoft.AspNetCore.Identity;
-using SupermercadoApp.Models;
-using SupermercadoApp.Repositories;
-
-namespace SupermercadoApp.Services;
-
-public sealed class AutenticacaoService(IUsuarioRepository usuarios)
-{
-    private readonly PasswordHasher<string> hasher = new();
-
-    public async Task<Sessao?> EntrarAsync(string username, string senha)
-    {
-        // Normaliza APENAS o username (nunca a senha!):
-        var usuario = await usuarios.BuscarAsync(username.Trim().ToLowerInvariant());
-        if (usuario is null) return null;
-
-        var resultado = hasher.VerifyHashedPassword(usuario.Username, usuario.SenhaHash, senha);
-        if (resultado == PasswordVerificationResult.Failed) return null;
-
-        // Rehash automático se a Microsoft atualizar o algoritmo no futuro:
-        if (resultado == PasswordVerificationResult.SuccessRehashNeeded)
-            await usuarios.AtualizarHashAsync(usuario.Id, hasher.HashPassword(usuario.Username, senha));
-
-        return new Sessao(usuario.Id, usuario.Username, usuario.Perfil);
-    }
-
-    public async Task CriarAsync(Sessao administrador, string username, string senha, Perfil perfil)
-    {
-        Permissoes.ExigirAdministrador(administrador);
-        await CadastrarAsync(username, senha, perfil);
-    }
-
-    // Só funciona com a tabela vazia (via argumento --preparar-admin):
-    public async Task PrepararAdministradorAsync(string username, string senha)
-    {
-        if (await usuarios.ExisteAsync())
-            throw new InvalidOperationException("A preparação exige a tabela de usuários vazia.");
-        await CadastrarAsync(username, senha, Perfil.Administrador);
-    }
-
-    private async Task CadastrarAsync(string username, string senha, Perfil perfil)
+    public static string NormalizarUsername(string username)
     {
         username = username.Trim().ToLowerInvariant();
         if (username.Length is < 3 or > 50 || username.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '.'))
-            throw new ArgumentException("Usuário: 3 a 50 letras sem acentos, números ou ponto.");
+            throw new ArgumentException("Usuário: use de 3 a 50 letras sem acentos, números ou ponto.");
+        return username;
+    }
 
-        // Política didática: 12 a 128 caracteres, preservando espaços intencionais (sem Trim!):
-        if (senha.Length is < 12 or > 128)
-            throw new ArgumentException("Use uma senha de 12 a 128 caracteres.");
-
-        if (!Enum.IsDefined(perfil))
-            throw new ArgumentException("Perfil inválido.");
-
-        await usuarios.CriarAsync(username, hasher.HashPassword(username, senha), perfil);
+    public void AtualizarHash(string senhaHash)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(senhaHash);
+        SenhaHash = senhaHash;
     }
 }
+```
 
-public static class Permissoes
+#### Arquivo 4: `Models/Dtos/SessaoUsuario.cs` (DTO Seguro Sem Senha nem Hash!)
+```csharp
+namespace MarketFlowApp.Models.Dtos;
+
+public sealed record SessaoUsuario(int Id, string Username, PerfilUsuario Perfil);
+```
+
+Pressione **`Ctrl+Shift+B`** antes de avançar para a Parada 2!
+
+---
+
+### Parada 2 — Bloqueio Nomeado e Repositório MySQL (`Infrastructure/` e `Repositories/`) (`A14.02` e `A14.04`)
+
+#### Arquivo 5: `Infrastructure/BloqueioNomeado.cs`
+Usa `GET_LOCK` e `RELEASE_LOCK` do MySQL/MariaDB para impedir que duas inicializações simultâneas criem dois primeiros administradores ao mesmo tempo (e será reutilizado nas vendas concorrentes da Aula 21!):
+
+```csharp
+using System.Diagnostics;
+using MySqlConnector;
+
+namespace MarketFlowApp.Infrastructure;
+
+internal static class BloqueioNomeado
 {
-    public static void ExigirAdministrador(Sessao sessao)
+    public static async Task AdquirirAsync(MySqlConnection conexao, string chave)
     {
-        if (sessao.Perfil != Perfil.Administrador)
+        try
+        {
+            await using var cmd = new MySqlCommand("SELECT GET_LOCK(@chave, 10)", conexao);
+            cmd.Parameters.AddWithValue("chave", chave);
+            if (Convert.ToInt32(await cmd.ExecuteScalarAsync()) != 1)
+                throw new TimeoutException("A operação está em andamento em outra conexão. Tente novamente.");
+        }
+        catch
+        {
+            // A conexão pode ter perdido a resposta depois de adquirir o bloqueio.
+            MySqlConnection.ClearPool(conexao);
+            throw;
+        }
+    }
+
+    public static async Task LiberarAsync(MySqlConnection conexao, string chave)
+    {
+        try
+        {
+            await using var cmd = new MySqlCommand("SELECT RELEASE_LOCK(@chave)", conexao);
+            cmd.Parameters.AddWithValue("chave", chave);
+            if (Convert.ToInt32(await cmd.ExecuteScalarAsync()) != 1)
+                MySqlConnection.ClearPool(conexao);
+        }
+        catch (Exception ex)
+        {
+            // Descarte a conexão física sem encobrir o resultado da transação.
+            Trace.WriteLine($"Falha ao liberar o bloqueio: {ex.GetType().Name}");
+            MySqlConnection.ClearPool(conexao);
+        }
+    }
+}
+```
+
+#### Arquivo 6: `Repositories/IUsuarioRepository.cs`
+```csharp
+using MarketFlowApp.Models;
+
+namespace MarketFlowApp.Repositories;
+
+public interface IUsuarioRepository
+{
+    Task<Usuario?> BuscarAsync(string username);
+    Task CriarAsync(Usuario usuario);
+    Task CriarPrimeiroAdministradorAsync(Usuario usuario);
+    Task AtualizarHashAsync(Usuario usuario);
+}
+```
+
+#### Arquivo 7: `Repositories/UsuarioRepository.cs`
+```csharp
+using MarketFlowApp.Infrastructure;
+using MarketFlowApp.Models;
+using MySqlConnector;
+
+namespace MarketFlowApp.Repositories;
+
+public sealed class UsuarioRepository : IUsuarioRepository
+{
+    private readonly MySqlDataSource _banco;
+
+    public UsuarioRepository(MySqlDataSource banco) => _banco = banco;
+
+    public async Task<Usuario?> BuscarAsync(string username)
+    {
+        await using var conexao = await _banco.OpenConnectionAsync();
+        await using var cmd = conexao.CreateCommand();
+        cmd.CommandText = """
+            SELECT id, username, senha_hash, perfil FROM usuario WHERE username = @username
+            """;
+        cmd.Parameters.AddWithValue("username", username);
+        await using var leitor = await cmd.ExecuteReaderAsync();
+        if (!await leitor.ReadAsync())
+            return null;
+        return new Usuario(leitor.GetInt32(0), leitor.GetString(1), leitor.GetString(2),
+            Enum.Parse<PerfilUsuario>(leitor.GetString(3)));
+    }
+
+    public async Task CriarAsync(Usuario usuario)
+    {
+        await using var conexao = await _banco.OpenConnectionAsync();
+        await InserirAsync(conexao, usuario);
+    }
+
+    public async Task CriarPrimeiroAdministradorAsync(Usuario usuario)
+    {
+        if (usuario.Perfil != PerfilUsuario.Administrador)
+            throw new ArgumentException("A primeira conta deve ser de administrador.");
+
+        const string chave = "marketflow_db:primeiro-admin";
+        await using var conexao = await _banco.OpenConnectionAsync();
+        await BloqueioNomeado.AdquirirAsync(conexao, chave);
+        try
+        {
+            await using var consulta = new MySqlCommand("SELECT EXISTS(SELECT 1 FROM usuario)", conexao);
+            if (Convert.ToBoolean(await consulta.ExecuteScalarAsync()))
+                throw new InvalidOperationException("A preparação exige a tabela de usuários vazia.");
+            await InserirAsync(conexao, usuario);
+        }
+        finally
+        {
+            await BloqueioNomeado.LiberarAsync(conexao, chave);
+        }
+    }
+
+    public async Task AtualizarHashAsync(Usuario usuario)
+    {
+        await using var conexao = await _banco.OpenConnectionAsync();
+        await using var cmd = conexao.CreateCommand();
+        cmd.CommandText = "UPDATE usuario SET senha_hash = @hash WHERE id = @id";
+        cmd.Parameters.AddWithValue("hash", usuario.SenhaHash);
+        cmd.Parameters.AddWithValue("id", usuario.Id);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static async Task InserirAsync(MySqlConnection conexao, Usuario usuario)
+    {
+        await using var cmd = new MySqlCommand("""
+            INSERT INTO usuario(username, senha_hash, perfil) VALUES (@username, @hash, @perfil)
+            """, conexao);
+        cmd.Parameters.AddWithValue("username", usuario.Username);
+        cmd.Parameters.AddWithValue("hash", usuario.SenhaHash);
+        cmd.Parameters.AddWithValue("perfil", usuario.Perfil.ToString());
+        await cmd.ExecuteNonQueryAsync();
+    }
+}
+```
+
+Pressione **`Ctrl+Shift+B`** antes de avançar para a Parada 3!
+
+---
+
+### Parada 3 — Instalar `Microsoft.Extensions.Identity.Core` e Criar Serviços (`Services/`) (`A14.05`–`A14.06`)
+
+1. No Visual Studio 2022: botão direito em **`MarketFlowApp`** → **Gerenciar Pacotes do NuGet...** → procure e instale **`Microsoft.Extensions.Identity.Core`** versão **`8.0.34`**, a mesma instalada na referência.
+2. Crie **`Services/AutorizacaoService.cs`**:
+
+```csharp
+using MarketFlowApp.Models;
+using MarketFlowApp.Models.Dtos;
+
+namespace MarketFlowApp.Services;
+
+public static class AutorizacaoService
+{
+    public static void ExigirAdministrador(SessaoUsuario sessao)
+    {
+        if (sessao.Perfil != PerfilUsuario.Administrador)
             throw new UnauthorizedAccessException("Esta operação exige um administrador.");
     }
 
-    public static void ExigirCaixa(Sessao sessao)
+    public static void ExigirCaixa(SessaoUsuario sessao)
     {
-        if (sessao.Perfil != Perfil.Caixa)
+        if (sessao.Perfil != PerfilUsuario.Caixa)
             throw new UnauthorizedAccessException("Esta operação exige um operador de caixa.");
     }
 }
 ```
 
+3. Crie **`Services/AutenticacaoService.cs`** (note a **injeção explícita pelo construtor** e o fato de a senha **nunca** sofrer `Trim()`, preservando espaços intencionais!):
+
+```csharp
+using MarketFlowApp.Models;
+using MarketFlowApp.Models.Dtos;
+using MarketFlowApp.Repositories;
+using Microsoft.AspNetCore.Identity;
+
+namespace MarketFlowApp.Services;
+
+public sealed class AutenticacaoService
+{
+    private readonly IUsuarioRepository _usuarios;
+    private readonly PasswordHasher<string> _hasher = new();
+
+    public AutenticacaoService(IUsuarioRepository usuarios) => _usuarios = usuarios;
+
+    public async Task<SessaoUsuario?> EntrarAsync(string username, string senha)
+    {
+        if (senha.Length is < 12 or > 128)
+            return null;
+
+        try
+        {
+            username = Usuario.NormalizarUsername(username);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+
+        var usuario = await _usuarios.BuscarAsync(username);
+        if (usuario is null)
+            return null;
+        var resultado = _hasher.VerifyHashedPassword(usuario.Username, usuario.SenhaHash, senha);
+        if (resultado == PasswordVerificationResult.Failed)
+            return null;
+
+        if (resultado == PasswordVerificationResult.SuccessRehashNeeded)
+        {
+            usuario.AtualizarHash(_hasher.HashPassword(usuario.Username, senha));
+            await _usuarios.AtualizarHashAsync(usuario);
+        }
+        return new SessaoUsuario(usuario.Id, usuario.Username, usuario.Perfil);
+    }
+
+    public Task CriarAsync(SessaoUsuario administrador, string username, string senha, PerfilUsuario perfil)
+    {
+        AutorizacaoService.ExigirAdministrador(administrador);
+        return _usuarios.CriarAsync(CriarUsuario(username, senha, perfil));
+    }
+
+    public Task PrepararAdministradorAsync(string username, string senha) =>
+        _usuarios.CriarPrimeiroAdministradorAsync(CriarUsuario(username, senha, PerfilUsuario.Administrador));
+
+    private Usuario CriarUsuario(string username, string senha, PerfilUsuario perfil)
+    {
+        username = Usuario.NormalizarUsername(username);
+        if (senha.Length is < 12 or > 128)
+            throw new ArgumentException("Use uma senha de 12 a 128 caracteres.");
+        return new Usuario(0, username, _hasher.HashPassword(username, senha), perfil);
+    }
+}
+```
+
 ---
 
-### Parada 4 — `Views/Ui.cs`, Adaptação de `Views/FormLogin.cs` e `Program.cs`
+### Parada 4 — Ligar `Views/FormLogin.cs` e `Program.cs` (`A14.07` e `A14.08`)
 
-1. **Remova o botão temporário `btnTestarConexao`** de `FormLogin` (no Designer ou no `.Designer.cs`), pois a tela não fala mais direto com o banco!
-2. Crie **`Views/Ui.cs`** centralizando o tratamento seguro de erros de tela:
-
+#### Atualizar `Views/FormLogin.cs` (mantendo o `FormLogin.Designer.cs` intacto!)
 ```csharp
-namespace SupermercadoApp.Views;
+using MarketFlowApp.Infrastructure;
+using MarketFlowApp.Models.Dtos;
+using MarketFlowApp.Services;
+using MarketFlowApp.Views.Helpers;
+using MySqlConnector;
 
-internal static class Ui
+namespace MarketFlowApp.Views;
+
+public partial class FormLogin : FormBase
 {
-    public static async Task<bool> ExecutarAsync(Func<Task> acao)
+    private readonly MySqlDataSource _banco = null!;
+    private readonly AutenticacaoService _autenticacao = null!;
+    private readonly bool _prepararAdmin;
+
+    public SessaoUsuario? SessaoAutenticada { get; private set; }
+
+    public FormLogin() => InitializeComponent();
+
+    public FormLogin(MySqlDataSource banco, AutenticacaoService autenticacao, bool prepararAdmin = false) : this()
     {
-        try
-        {
-            await acao();
-            return true;
-        }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
-        {
-            MessageBox.Show(e.Message, "Verifique os dados");
-        }
-        catch (Exception e)
-        {
-            // Nunca registre senha, SQL com valores nem string de conexão!
-            System.Diagnostics.Trace.WriteLine($"Falha: {e.GetType().Name}");
-            MessageBox.Show("Não foi possível concluir. Verifique a rede e tente novamente.", "Falha de comunicação");
-        }
-        return false;
-    }
-}
-```
-
-3. Atualize **`Views/FormLogin.cs`** (mantendo `InitializeComponent()` do seu Designer!):
-
-```csharp
-using SupermercadoApp.Models;
-using SupermercadoApp.Services;
-
-namespace SupermercadoApp.Views;
-
-public partial class FormLogin : Form
-{
-    private readonly AutenticacaoService autenticacao;
-    private readonly bool prepararAdmin;
-    public Sessao? SessaoAutenticada { get; private set; }
-
-    public FormLogin(AutenticacaoService autenticacao, bool prepararAdmin = false)
-    {
-        InitializeComponent();
-        this.autenticacao = autenticacao;
-        this.prepararAdmin = prepararAdmin;
-
+        _banco = banco;
+        _autenticacao = autenticacao;
+        _prepararAdmin = prepararAdmin;
         if (prepararAdmin)
         {
-            Text = "Preparar primeiro administrador";
-            btnLogin.Text = "Criar administrador";
+            Text = "MarketFlow | Primeiro administrador";
+            btnEntrar.Text = "Criar administrador";
         }
     }
 
-    private async void btnLogin_Click(object sender, EventArgs e)
+    private async void FormLogin_Shown(object? sender, EventArgs e) => await TestarConexaoAsync();
+
+    private async void btnTestarConexao_Click(object? sender, EventArgs e) => await TestarConexaoAsync();
+
+    private Task TestarConexaoAsync() => ExecutorSeguroUi.ExecutarAsync(this, async () =>
     {
-        btnLogin.Enabled = false;
+        lblStatusConexao.Text = "Testando conexão…";
         try
         {
-            await Ui.ExecutarAsync(async () =>
-            {
-                if (string.IsNullOrWhiteSpace(txtUsuario.Text) || txtSenha.Text.Length == 0)
-                    throw new ArgumentException("Preencha usuário e senha.");
-
-                if (prepararAdmin)
-                {
-                    await autenticacao.PrepararAdministradorAsync(txtUsuario.Text, txtSenha.Text);
-                    MessageBox.Show("Administrador criado! Remova --preparar-admin e inicie novamente.");
-                    DialogResult = DialogResult.OK;
-                    return;
-                }
-
-                SessaoAutenticada = await autenticacao.EntrarAsync(txtUsuario.Text, txtSenha.Text);
-                if (SessaoAutenticada is null)
-                    MessageBox.Show("Usuário ou senha inválidos."); // Mesma mensagem para os 2 erros!
-                else
-                    DialogResult = DialogResult.OK;
-            });
+            await BancoDados.TestarConexaoAsync(_banco);
+            lblStatusConexao.Text = "Conectado ao MySQL.";
         }
-        finally
+        catch (MySqlException ex)
         {
-            txtSenha.Clear(); // Sempre limpa a senha da tela!
-            btnLogin.Enabled = true;
+            lblStatusConexao.Text = BancoDados.Diagnosticar(ex);
         }
+    });
+
+    private async void btnEntrar_Click(object? sender, EventArgs e)
+    {
+        await ExecutorSeguroUi.ExecutarAsync(this, async () =>
+        {
+            if (string.IsNullOrWhiteSpace(txtUsuario.Text) || txtSenha.TextLength == 0)
+                throw new ArgumentException("Preencha o usuário e a senha.");
+
+            string senha = txtSenha.Text;
+            txtSenha.Clear();
+            if (_prepararAdmin)
+            {
+                await _autenticacao.PrepararAdministradorAsync(txtUsuario.Text, senha);
+                MessageBox.Show(this, "Administrador criado. Inicie o aplicativo sem --preparar-admin.", "MarketFlow");
+            }
+            else
+            {
+                SessaoAutenticada = await _autenticacao.EntrarAsync(txtUsuario.Text, senha);
+                if (SessaoAutenticada is null)
+                    throw new ArgumentException("Usuário ou senha inválidos.");
+            }
+            DialogResult = DialogResult.OK;
+            Close();
+        });
     }
 }
 ```
 
-4. Atualize **`Program.cs`** conectando toda a arquitetura:
-
+#### Atualizar `Program.cs` (Etapa da Aula 14)
 ```csharp
-using SupermercadoApp.Infrastructure;
-using SupermercadoApp.Repositories;
-using SupermercadoApp.Services;
-using SupermercadoApp.Views;
+using System.Globalization;
+using MarketFlowApp.Infrastructure;
+using MarketFlowApp.Repositories;
+using MarketFlowApp.Services;
+using MarketFlowApp.Views;
 
-namespace SupermercadoApp;
+namespace MarketFlowApp;
 
 internal static class Program
 {
     [STAThread]
     private static void Main(string[] args)
     {
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("pt-BR");
+        CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("pt-BR");
         ApplicationConfiguration.Initialize();
+
         try
         {
-            using var banco = Banco.Criar();
+            using var banco = BancoDados.Criar();
             var autenticacao = new AutenticacaoService(new UsuarioRepository(banco));
 
-            bool prepararAdmin = args.Contains("--preparar-admin");
-            using var login = new FormLogin(autenticacao, prepararAdmin);
-            if (login.ShowDialog() == DialogResult.OK && !prepararAdmin && login.SessaoAutenticada is { } sessao)
+            if (args.Contains("--preparar-admin"))
             {
-                MessageBox.Show($"Bem-vindo, {sessao.Username} ({sessao.Perfil})!");
+                using var preparacao = new FormLogin(banco, autenticacao, prepararAdmin: true);
+                preparacao.ShowDialog();
+                return;
+            }
+
+            using var login = new FormLogin(banco, autenticacao);
+            if (login.ShowDialog() == DialogResult.OK && login.SessaoAutenticada is { } sessao)
+            {
+                MessageBox.Show($"Sessão autenticada: {sessao.Username} ({sessao.Perfil}).", "MarketFlow");
             }
         }
-        catch (InvalidOperationException erro)
+        catch (Exception ex)
         {
-            MessageBox.Show(erro.Message, "Configuração");
+            MessageBox.Show(ex is InvalidOperationException ? ex.Message : "Confira a configuração do MarketFlow.",
+                "MarketFlow", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 }
@@ -386,22 +492,39 @@ internal static class Program
 
 ---
 
-## 3. Preparando o Primeiro Administrador e Testando (`A14.06`–`A14.08`)
+## 3. Como Criar o Primeiro Administrador no Visual Studio 2022 (`A14.07`–`A14.08`)
 
-1. No VS 2022: botão direito em **`SupermercadoApp`** → **Propriedades** → **Depurar → Geral → Abrir interface do usuário de perfis de inicialização** → em **Argumentos da linha de comando**, digite **`--preparar-admin`**.
-2. Pressione **`F5`**, teste primeiro uma senha de `11` caracteres (recusada!), depois crie o admin com `12+` caracteres.
-3. **Pare o programa** e **APAGUE `--preparar-admin`** dos argumentos!
-4. Pressione **`F5`** e comprove:
-   - Login em **MAIÚSCULAS** com a senha correta → funciona (normalização)!
-   - Senha errada e usuário inexistente (inclusive com apóstrofo `'`) → ambos mostram a mesma mensagem genérica `"Usuário ou senha inválidos."` e limpam `txtSenha`.
-   - Rodar `--preparar-admin` novamente com a tabela populada → recusado!
-5. Confira no SQL Editor (sem exibir o hash inteiro):
+Você pode passar o argumento `--preparar-admin` **diretamente pelo Visual Studio 2022** (sem precisar decorar comandos de terminal):
+
+1. No **Gerenciador de Soluções**, clique direito em **`MarketFlowApp`** → **Propriedades** (`Alt+Enter`).
+2. No menu esquerdo, clique em **Depurar → Geral** → clique no link **Abrir interface do usuário de perfis de inicialização**.
+3. No campo **Argumentos da linha de comando**, digite **`--preparar-admin`** e feche a janela.
+4. Pressione **`F5`**: a janela abrirá com título **`MarketFlow | Primeiro administrador`**.
+   - Teste primeiro uma senha de **11 caracteres** (deve recusar!).
+   - Cadastre o administrador (ex.: `admin.lab` com senha de 12+ caracteres).
+5. **OBRIGATÓRIO:** volte em **Propriedades → Depurar → Perfis de inicialização** e **APAGUE `--preparar-admin`**!
+6. *(Alternativa pelo terminal na raiz da solução: `dotnet run --project src/MarketFlowApp -- --preparar-admin`.)*
+
+### Testes Obrigatórios após Remover `--preparar-admin`
+1. Entre com `ADMIN.LAB` em maiúsculas e a senha correta → autentica normalmente (normalização).
+2. Teste senha errada e usuário inexistente (inclusive com apóstrofo `admin'`) → ambos exibem `"Usuário ou senha inválidos."` e limpam `txtSenha`.
+3. Tente rodar novamente com `--preparar-admin` → recusado com `"A preparação exige a tabela de usuários vazia."`.
+4. No phpMyAdmin, confirme que a senha não está em texto puro:
    ```sql
-   SELECT username, perfil, length(senha_hash) AS tamanho_hash FROM usuario;
+   USE marketflow_db;
+   SELECT id, username, perfil, CHAR_LENGTH(senha_hash) AS tamanho_hash FROM usuario;
    ```
 
-[Anterior: Aula 13](13-Conectando-Banco-Dados.md) · [Próxima: Aula 15 — Sessão e perfis](15-Sessao-e-Perfis.md) · [Índice](README.md)
+---
 
-## Atividades por conceito
+## 4. Erros Comuns (❌ Errado vs ✅ Certo)
 
-Realize as atividades da [aula 14 no caderno complementar](ATIVIDADES-POR-CONCEITO.md#aula-14). Cada conceito tem enunciado e critério de aceite. Reúna as evidências em uma entrega por aula, usando os IDs no [caderno de evidências](CADERNO-DE-EVIDENCIAS.md). Essas tarefas integram a prática e a verificação já previstas no encontro.
+| Erro / Sintoma | Causa provável | Como resolver |
+| --- | --- | --- |
+| **`CS0246`: `PasswordHasher` não encontrado** | Faltou instalar `Microsoft.Extensions.Identity.Core` ou `using Microsoft.AspNetCore.Identity;`. | Instale o pacote `8.0.x` via NuGet e confira o `using`. |
+| **Senha de 12 espaços/caracteres rejeitada no login** | Aplicou `.Trim()` na senha em vez de aplicar apenas no `username`. | Jamais dê `Trim()` em senhas; preserve-a exatamente como digitada. |
+| **Sempre abre na tela "Primeiro administrador"** | Esqueceu de apagar `--preparar-admin` nas Propriedades de Depuração. | Remova o argumento em *Propriedades → Depurar → Perfis de inicialização*. |
+
+Registre todas as evidências da [Aula 14 no Caderno de Atividades](ATIVIDADES-POR-CONCEITO.md#aula-14) no [Caderno de Evidências](CADERNO-DE-EVIDENCIAS.md).
+
+[Anterior: Aula 13 — Conexão assíncrona](13-Conectando-Banco-Dados.md) · [Próxima: Aula 15 — Sessão e perfis](15-Sessao-e-Perfis.md) · [Índice](README.md)

@@ -127,7 +127,7 @@ Mensagem: Bom dia
 ```
 
 > [!TIP]
-> **Por que isso é revolucionário?** Mudamos completamente o comportamento de `Apresentador` **três vezes** sem tocar em **uma única linha** de `Apresentador.cs`! É exatamente assim que, no MarketFlow, `ProdutoService` funcionará tanto com o banco PostgreSQL quanto com um repositório Fake em memória nos testes!
+> **Por que isso é revolucionário?** Mudamos completamente o comportamento de `Apresentador` **três vezes** sem tocar em **uma única linha** de `Apresentador.cs`! É exatamente assim que, no MarketFlow, `ProdutoService` funcionará tanto com o MySQL/MariaDB pelo XAMPP quanto com um repositório Fake em memória nos testes!
 
 ---
 
@@ -381,6 +381,10 @@ No projeto **`Aula07Polimorfismo`**, com `namespace Aula07Polimorfismo;` em todo
 | **`CS0246`** (faltou `using`) | Usar `Apresentador` no `Program.cs` sem `using Aula07Polimorfismo;`. | Adicione `using Aula07Polimorfismo;` na primeira linha de `Program.cs`. |
 
 [Anterior: Aula 06](06-Composicao-Colecoes-e-Subtotal.md) · [Próxima: Aula 08 — Arquitetura em camadas e contratos](08-Arquitetura-e-Padroes.md) · [Índice](README.md)
+
+### Ponte com o MarketFlow
+
+Compare o construtor `: base(id)` em [Produto](src/MarketFlowApp/Models/Produto.cs) com a classe [EntidadeBase](src/MarketFlowApp/Models/EntidadeBase.cs). Para experimentar polimorfismo pagando o mesmo total, inclua os arquivos de [Pagamentos](src/MarketFlowApp/Models/Pagamentos) no projeto da aula com suas dependências do domínio. Percorra duas instâncias como `IFormaPagamento` e invoque `CalcularTroco(10m, 10m)`. Em seguida, use 15,00 como valor informado e observe como cada implementação de `ValidarPagamento` reage. O caixa aplicará esse contrato na Aula 22.
 
 ## Atividades por conceito
 

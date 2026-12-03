@@ -1,6 +1,6 @@
 # C# na Prática com Visual Studio 2022: Trilha Unificada do Zero ao Sistema de Supermercado (MarketFlow)
 
-Guia progressivo, linear e autoexplicativo para estudantes que estão **começando do absoluto zero** na linguagem **C#** utilizando o **Visual Studio 2022**. Em **uma única trilha organizada de 25 aulas (6 módulos — 87h30)**, você parte do seu primeiro programa no console, domina Orientação a Objetos, aprende arquitetura em camadas, explora na prática **todos os componentes do Windows Forms (WFA)** e constrói por conta própria o **MarketFlow** — um aplicativo desktop Windows Forms com CRUD completo e áreas separadas para **Administrador** e **Caixa**, conectado ao **Neon PostgreSQL** ou **MySQL/MariaDB pelo XAMPP**.
+Guia progressivo, linear e autoexplicativo para estudantes que estão **começando do absoluto zero** na linguagem **C#** utilizando o **Visual Studio 2022**. Em **uma única trilha organizada de 25 aulas (6 módulos — 87h30)**, você parte do seu primeiro programa no console, domina Orientação a Objetos, aprende arquitetura em camadas, explora na prática **todos os componentes do Windows Forms (WFA)** e constrói por conta própria o **MarketFlow** — um aplicativo desktop Windows Forms com CRUD completo e áreas separadas para **Administrador** e **Caixa**, conectado ao **MySQL/MariaDB pelo XAMPP**.
 
 ---
 
@@ -48,7 +48,7 @@ flowchart LR
 | Aula | Tema e Guia de Construção | O que você vai construir ao final de 3h30 |
 | --- | --- | --- |
 | 08 | [Arquitetura em camadas e contratos](08-Arquitetura-e-Padroes.md) | Separação em 5 responsabilidades e troca real de repositório em memória por contrato |
-| 09 | [Ambiente e solução Windows Forms no VS 2022](09-Configuracao-Ambiente.md) | Solução `Supermercado` e `SupermercadoApp` organizados em 5 pastas compilando |
+| 09 | [Ambiente e solução Windows Forms no VS 2022](09-Configuracao-Ambiente.md) | Solução `MarketFlow` e `MarketFlowApp` organizados em 5 pastas compilando |
 | 10 | [Componentes do Windows Forms (WFA) na prática](10-Componentes-Windows-Forms.md) | Catálogo prático de todos os controles WFA (`TextBox`, `NumericUpDown`, `ComboBox`, `DateTimePicker`, `DataGridView`, etc.) + Mini-CRUD em memória |
 | 11 | [Interface de login pelo Designer](11-Criando-Interface-Login.md) | Tela `FormLogin` do MarketFlow navegável pelo teclado (`Tab`/`Enter`), senha oculta e validação visual |
 
@@ -56,8 +56,8 @@ flowchart LR
 
 | Aula | Tema e Guia de Construção | O que você vai construir ao final de 3h30 |
 | --- | --- | --- |
-| 12 | [Banco de dados (Neon ou XAMPP) e usuários](12-Criando-Banco-Dados-Neon.md) | Tabela `usuario` com restrições de integridade testadas e sem senha em texto puro |
-| 13 | [Conexão assíncrona e pool de conexões](13-Conectando-Banco-Dados.md) | `Banco.cs` com variável de ambiente e consulta `SELECT 1` sem congelar a tela |
+| 12 | [Banco de dados MySQL/MariaDB e usuários](12-Criando-Banco-Dados-MySQL.md) | Tabela `usuario` com restrições de integridade testadas e sem senha em texto puro |
+| 13 | [Conexão assíncrona e pool de conexões](13-Conectando-Banco-Dados.md) | `ConfiguracaoBanco`, `BancoDados` e arquivo local com override por `MARKETFLOW_DB` e consulta `SELECT 1` sem congelar a tela |
 | 14 | [Autenticação segura com hash e salt](14-Autenticacao-Segura.md) | Primeiro administrador e login verificando hash com `PasswordHasher` e SQL parametrizado |
 | 15 | [Sessão, perfis e autorização](15-Sessao-e-Perfis.md) | Menus separados (`Administrador` e `Caixa`), autorização no serviço e troca limpa de usuário |
 
@@ -66,10 +66,10 @@ flowchart LR
 | Aula | Tema e Guia de Construção | O que você vai construir ao final de 3h30 |
 | --- | --- | --- |
 | 16 | [Modelo e regras de produtos](16-Modelo-de-Produtos.md) | Tabelas `produto`/`movimento_estoque` e `ProdutoService` testado com Fake em memória |
-| 17 | [Consulta de produtos na grade (`DataGridView`)](17-Consulta-de-Produtos.md) | Busca parametrizada (`ILIKE`/`LIMIT 200`) e carregamento assíncrono no evento `Shown` |
-| 18 | [Cadastro, edição e inativação lógica](18-Cadastro-de-Produtos.md) | CRUD de produtos, seleção por `DataBoundItem`, tratamento de duplicidade (`23505`) e inativação |
+| 17 | [Consulta de produtos na grade (`DataGridView`)](17-Consulta-de-Produtos.md) | Busca parametrizada (`LOWER`/`LIKE`/`LIMIT 200`) e carregamento assíncrono no evento `Shown` |
+| 18 | [Cadastro, edição e inativação lógica](18-Cadastro-de-Produtos.md) | CRUD de produtos, seleção por `DataBoundItem`, tratamento de duplicidade (`1062`) e inativação |
 | 19 | [Reposição de estoque com transação](19-Reposicao-de-Estoque.md) | Incremento atômico no SQL e histórico de auditoria gravados na mesma transação |
-| 20 | [Carrinho do operador de caixa](20-Carrinho-do-Caixa.md) | Agrupamento de itens em memória (`AsReadOnly`, `with`, `checked`) e total previsto |
+| 20 | [Carrinho do operador de caixa](20-Carrinho-do-Caixa.md) | Agrupamento de itens em memória (`AsReadOnly`, `checked`) e total previsto |
 | 21 | [Persistência de venda com transação e concorrência](21-Venda-com-Transacao.md) | Venda atômica, snapshot histórico, idempotência (`Guid`), `FOR UPDATE` e prova de rollback |
 | 22 | [Finalização, troco e tentativa pendente](22-Finalizacao-e-Troco.md) | Máquina de estados do caixa, cálculo de troco, `FormClosing` e reconciliação de falhas |
 
@@ -89,8 +89,8 @@ Após dominar todos os componentes visuais no laboratório prático da [Aula 10]
 
 | Operação CRUD | Onde é construída no MarketFlow | Destaque técnico aprendido |
 | --- | --- | --- |
-| **C — Create (Criar)** | [Aula 14](14-Autenticacao-Segura.md), [Aula 18](18-Cadastro-de-Produtos.md), [Aula 21](21-Venda-com-Transacao.md), [Aula 24](24-Cadastro-de-Usuarios.md) | `INSERT` parametrizado, tratamento de duplicidade (`23505`/`1062`), hash+salt e `RETURNING id` |
-| **R — Read (Ler / Consultar)** | [Aula 17](17-Consulta-de-Produtos.md), [Aula 20](20-Carrinho-do-Caixa.md), [Aula 23](23-Relatorio-de-Vendas.md) | `SELECT` com `ILIKE`/`LIMIT 200`, `DataGridView`, `JOIN` e intervalo semiaberto UTC |
+| **C — Create (Criar)** | [Aula 14](14-Autenticacao-Segura.md), [Aula 18](18-Cadastro-de-Produtos.md), [Aula 21](21-Venda-com-Transacao.md), [Aula 24](24-Cadastro-de-Usuarios.md) | `INSERT` parametrizado, tratamento de duplicidade (`1062`), hash+salt e `LastInsertedId` |
+| **R — Read (Ler / Consultar)** | [Aula 17](17-Consulta-de-Produtos.md), [Aula 20](20-Carrinho-do-Caixa.md), [Aula 23](23-Relatorio-de-Vendas.md) | `SELECT` com `LOWER`/`LIKE`/`LIMIT 200`, `DataGridView`, `JOIN` e intervalo semiaberto UTC |
 | **U — Update (Atualizar)** | [Aula 18](18-Cadastro-de-Produtos.md), [Aula 19](19-Reposicao-de-Estoque.md), [Aula 21](21-Venda-com-Transacao.md) | Edição por `DataBoundItem`, checagem de linhas afetadas e atualização atômica transacional de estoque |
 | **D — Delete (Exclusão Lógica)** | [Aula 18](18-Cadastro-de-Produtos.md) | Inativação (`ativo = false`) com confirmação, preservando a integridade do histórico de vendas |
 
@@ -98,7 +98,7 @@ Após dominar todos os componentes visuais no laboratório prático da [Aula 10]
 
 ## Documentos de Apoio e Escolha do Banco de Dados
 
-- **Banco de Dados (a partir da Aula 12):** a trilha principal utiliza **Neon / PostgreSQL** (`Npgsql`). Para banco local sem nuvem, siga a [**Trilha Alternativa MySQL/MariaDB pelo XAMPP**](INTEGRACAO-MYSQL-XAMPP.md).
+- **Banco de dados a partir da Aula 12**. [MySQL/MariaDB pelo XAMPP](INTEGRACAO-MYSQL-XAMPP.md) via `MySqlConnector`.
 - **Planejamento e Avaliação:** consulte o [**Plano de Aulas**](PLANO-DE-AULAS.md), o [**Caderno de Atividades por Conceito (`A01`–`A25`)**](ATIVIDADES-POR-CONCEITO.md) e o [**Caderno de Evidências**](CADERNO-DE-EVIDENCIAS.md).
 - **Para Professores e Referência:** consulte o [**Apoio ao Professor**](ensino/README.md), o [**Código de Referência Docente**](src/README.md), a [**Análise Pedagógica**](ANALISE-PEDAGOGICA.md), as [**Referências Técnicas**](REFERENCIAS.md), o [**Guia de Transição**](TRANSICAO.md) e os registros de validação ([VALIDACAO-MELHORIAS.md](VALIDACAO-MELHORIAS.md) e [VALIDACAO.md](VALIDACAO.md)).
 
@@ -108,4 +108,4 @@ Após dominar todos os componentes visuais no laboratório prático da [Aula 10]
 
 - **IDE:** **Visual Studio 2022 Community** (gratuito) com a carga de trabalho **Desenvolvimento para desktop com .NET**.
 - **SDK / .NET:** utilize a versão moderna do .NET adotada pelo laboratório (**.NET 8 LTS** nativo no Visual Studio 2022; os arquivos de referência do repositório seguem `global.json`).
-- **Decisões de escopo:** um projeto único organizado em 5 pastas, injeção manual pelo construtor, SQL parametrizado, produtos em unidades inteiras e dinheiro simulado (*sem valor fiscal*). A fronteira de segurança de uma API comercial é explicada explicitamente desde a [Aula 08](08-Arquitetura-e-Padroes.md).
+- **Decisões de escopo:** um projeto único organizado em 5 pastas, injeção manual pelo construtor, SQL parametrizado, produtos em unidades inteiras e dinheiro e PIX simulados (*sem valor fiscal*). A fronteira de segurança de uma API comercial é explicada explicitamente desde a [Aula 08](08-Arquitetura-e-Padroes.md).

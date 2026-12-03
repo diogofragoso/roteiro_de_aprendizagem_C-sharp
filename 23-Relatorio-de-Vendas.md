@@ -1,163 +1,209 @@
-# Aula 23 — Relatório de Vendas por Período: UTC, Intervalo Semiaberto e `DateTimePicker`
+# Aula 23 — Relatório de Vendas por Período: UTC, Intervalo Semiaberto e `DateTimePicker` no Designer
 
-**Duração:** 3h30. **Pré-requisito:** [Aula 22](22-Finalizacao-e-Troco.md), com ao menos duas vendas confirmadas no banco. **Entrega:** tela `FormRelatorio` integrada ao menu administrativo consultando vendas via `JOIN` por data local convertida para UTC em intervalo semiaberto, exibindo grade e totalização (`A23.01`–`A23.05`).
+**Duração:** 3h30. **Pré-requisito:** [Aula 22](22-Finalizacao-e-Troco.md), com ao menos duas vendas confirmadas no MySQL. **Entrega:** `RelatorioAsync` em `IVendaRepository`, `VendaRepository` (`JOIN usuario`) e `VendaService`, tela `FormRelatorioVendas` construída no **Designer do Visual Studio 2022** com conversão Local → UTC, intervalo semiaberto `[inicioUtc, fimExclusivoUtc)` e totalização de vendas/faturamento (`A23.01`–`A23.05`).
 
 | Bloco | Minutos | Atividade |
 | --- | ---: | --- |
-| Retomada | 15 | Conferir vendas reais registradas no banco na Aula 22 |
-| Explicação | 30 | Instante UTC (`timestamptz`), horário local, intervalo semiaberto e projeção LINQ |
-| Construção | 60 | Implementar `RelatorioAsync` em `IVendaRepository`, `VendaRepository` (`JOIN`) e `VendaService` |
+| Retomada | 15 | Conferir vendas gravadas com `UTC_TIMESTAMP(6)` no phpMyAdmin |
+| Explicação | 30 | Instante UTC vs fuso local, intervalo semiaberto `[inicio, proximoDia)` e projeção LINQ |
+| Construção | 60 | Implementar `RelatorioAsync` no contrato, repositório (`JOIN`) e serviço |
 | Intervalo | 15 | Pausa |
-| Prática | 60 | Construir `FormRelatorio` com dois `DateTimePicker` e conectar ao `FormAdministrador` |
-| Entrega | 30 | Conferir fronteiras exatas com SQL fixo (`A23.01`–`A23.05`) e bloqueio de `Caixa` |
+| Prática | 60 | Montar `FormRelatorioVendas` no Designer, conectar em `FormMenuAdmin` e validar fronteiras |
+| Entrega | 30 | Conferir massa de fronteiras (`18-fronteiras.sql`), dia vazio e bloqueio de `Caixa` |
 
 ---
 
-## 1. Dois Erros Clássicos com Datas em Sistemas Reais (E Como Evitá-los)
+## 1. Dois Erros Clássicos com Datas em Sistemas Reais (`A23.01`–`A23.03`)
 
-### 1.1 Guardar em UTC (`timestamptz`) e Converter Só na Tela (`A23.01`)
-1. **No banco (`timestamptz`):** toda data representa um **instante absoluto em UTC**.
-2. **Da tela para o serviço:** convertemos a data local do `DateTimePicker` usando **`.Value.Date.ToUniversalTime()`** (define `DateTimeKind.Utc`).
-3. **Do banco para a `DataGridView`:** convertemos `v.DataUtc` para o relógio do Windows usando **`.ToLocalTime()`**.
-- *(Lembrete: configurar cultura `pt-BR` formata moeda/datas, mas **não** muda o fuso horário do Windows!)*
+### 1.1 Guardar em UTC no Banco e Converter Só na Tela (`A23.01`)
+1. **No MySQL (`DATETIME(6) DEFAULT (UTC_TIMESTAMP(6))`):** toda venda grava o instante universal UTC. Como configuramos `DateTimeKind = MySqlDateTimeKind.Utc` em `ConfiguracaoBanco.cs` (Aula 13), o `leitor.GetDateTime(1)` já chega no C# com `Kind == DateTimeKind.Utc`.
+2. **Da tela para o serviço:** convertemos o início do dia local escolhido no `DateTimePicker` usando **`.Value.Date.ToUniversalTime()`**.
+3. **Do banco para a grade (`dgvVendas`):** convertemos `venda.CriadoEmUtc` para o relógio do Windows com **`.ToLocalTime()`**.
+*(Lembrete: `CultureInfo("pt-BR")` formata moeda e `dd/MM/yyyy`, mas **não** muda o fuso horário do Windows!)*
 
-### 1.2 Intervalo Semiaberto `[inicio, proximoDia)` — NUNCA `23:59:59`! (`A23.02` e `A23.03`)
-- **❌ Perigoso (`<= '2026-10-16 23:59:59'`):** vendas gravadas às `23:59:59.450` (microssegundos) ficam **de fora**!
-- **✅ Exato (`>= inicioUtc AND < fimUtc`):**
-  ```text
-  Início inclusivo (>=): inicio.Value.Date.ToUniversalTime()          -> 16/10 00:00:00.000 local (em UTC)
-  Fim exclusivo    (<) : fim.Value.Date.AddDays(1).ToUniversalTime()  -> 17/10 00:00:00.000 local (em UTC)
+### 1.2 Intervalo Semiaberto `[inicioUtc, fimExclusivoUtc)` — NUNCA Use `23:59:59`! (`A23.02`)
+- **❌ Errado (`<= '2026-06-15 23:59:59'`):** vendas gravadas às `23:59:59.450000` (microssegundos!) ficam de fora do relatório!
+- **✅ Certo (`>= @inicio AND < @fim`):**
+  ```csharp
+  DateTime inicio = dtpDataInicial.Value.Date;     // ex.: 15/06/2026 00:00:00 local
+  DateTime fim = dtpDataFinal.Value.Date;          // ex.: 15/06/2026 00:00:00 local
+  // Enviamos ao serviço:
+  // inicio.ToUniversalTime()          -> 15/06/2026 03:00:00.000000 UTC (em São Paulo UTC-3)
+  // fim.AddDays(1).ToUniversalTime()  -> 16/06/2026 03:00:00.000000 UTC (exclusivo!)
   ```
-  Inclui até `23:59:59.999999` do dia 16 e exclui exatamente `00:00:00.000` do dia 17!
+  Inclui até `23:59:59.999999` do dia final e exclui exatamente `00:00:00.000000` do dia seguinte!
 
 ---
 
-## 2. Código Completo e Compilável desta Etapa (4 Arquivos)
+## 2. Código Completo e Compilável (Camadas de Dados e Serviço)
 
-### Passo 1 — `RelatorioAsync` em `IVendaRepository`, `VendaRepository` e `VendaService`
-
+### Passo 1 — Evoluir `Repositories/IVendaRepository.cs`
 ```csharp
-// Em Repositories/IVendaRepository.cs:
-Task<IReadOnlyList<ResumoVenda>> RelatorioAsync(DateTime inicioUtc, DateTime fimUtc);
+Task<IReadOnlyList<ResumoVendaDto>> RelatorioAsync(DateTime inicioUtc, DateTime fimExclusivoUtc);
+```
 
-// Em Repositories/VendaRepository.cs:
-public async Task<IReadOnlyList<ResumoVenda>> RelatorioAsync(DateTime inicioUtc, DateTime fimUtc)
+### Passo 2 — Implementar `RelatorioAsync` em `Repositories/VendaRepository.cs`
+```csharp
+public async Task<IReadOnlyList<ResumoVendaDto>> RelatorioAsync(DateTime inicioUtc, DateTime fimExclusivoUtc)
 {
-    await using var cmd = banco.CreateCommand("""
-        SELECT v.id, v.criado_em, u.username, v.total
-        FROM venda v
-        JOIN usuario u ON u.id = v.usuario_id
+    await using var conexao = await _banco.OpenConnectionAsync();
+    await using var cmd = conexao.CreateCommand();
+    cmd.CommandText = """
+        SELECT v.id, v.criado_em, u.username, v.forma_pagamento, v.total
+        FROM venda v JOIN usuario u ON u.id = v.usuario_id
         WHERE v.criado_em >= @inicio AND v.criado_em < @fim
         ORDER BY v.criado_em, v.id
-        """);
+        """;
     cmd.Parameters.AddWithValue("inicio", inicioUtc);
-    cmd.Parameters.AddWithValue("fim", fimUtc);
+    cmd.Parameters.AddWithValue("fim", fimExclusivoUtc);
 
-    var resultado = new List<ResumoVenda>();
-    await using var r = await cmd.ExecuteReaderAsync();
-    while (await r.ReadAsync())
-    {
-        resultado.Add(new ResumoVenda(
-            r.GetInt32(0),
-            r.GetDateTime(1),
-            r.GetString(2),
-            r.GetDecimal(3)));
-    }
+    var resultado = new List<ResumoVendaDto>();
+    await using var leitor = await cmd.ExecuteReaderAsync();
+    while (await leitor.ReadAsync())
+        resultado.Add(new ResumoVendaDto(leitor.GetInt32(0), leitor.GetDateTime(1), leitor.GetString(2),
+            leitor.GetString(3), leitor.GetDecimal(4)));
     return resultado;
 }
-
-// Em Services/VendaService.cs:
-public Task<IReadOnlyList<ResumoVenda>> RelatorioAsync(Sessao sessao, DateTime inicio, DateTime fim)
-{
-    Permissoes.ExigirAdministrador(sessao); // Caixa NÃO acessa relatório financeiro!
-    if (inicio.Kind != DateTimeKind.Utc || fim.Kind != DateTimeKind.Utc || fim <= inicio)
-        throw new ArgumentException("Informe um intervalo UTC válido.");
-    return vendas.RelatorioAsync(inicio, fim);
-}
 ```
 
-### Passo 2 — `Views/FormRelatorio.cs` Completo (`DateTimePicker` + `DataGridView` + Projeção LINQ)
-
+### Passo 3 — Implementar `RelatorioAsync` em `Services/VendaService.cs`
 ```csharp
-using SupermercadoApp.Models;
-using SupermercadoApp.Services;
-
-namespace SupermercadoApp.Views;
-
-public sealed class FormRelatorio : Form
+public Task<IReadOnlyList<ResumoVendaDto>> RelatorioAsync(SessaoUsuario sessao, DateTime inicioUtc, DateTime fimExclusivoUtc)
 {
-    public FormRelatorio(Sessao sessao, VendaService vendas)
-    {
-        Permissoes.ExigirAdministrador(sessao);
-
-        var p = Ui.Preparar(this, "Administração — Vendas por período");
-
-        // Reaplicando DateTimePicker (Aula 10, Seção 2.8): Format.Short e .Value.Date!
-        p.Controls.Add(Ui.Rotulo("Data inicial (horário local do Windows)"));
-        var inicio = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today };
-        p.Controls.Add(inicio);
-
-        p.Controls.Add(Ui.Rotulo("Data final (inclusive)"));
-        var fim = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = DateTime.Today };
-        p.Controls.Add(fim);
-
-        var grade = Ui.Grade(p);
-        var resumo = Ui.Rotulo("Nenhuma consulta realizada.");
-        p.Controls.Add(resumo);
-
-        Ui.Botao(p, "Consultar", async (sender, _) =>
-        {
-            var b = (Button)sender!;
-            b.Enabled = false;
-            try
-            {
-                await Ui.ExecutarAsync(async () =>
-                {
-                    var vendasPeriodo = await vendas.RelatorioAsync(
-                        sessao,
-                        inicio.Value.Date.ToUniversalTime(),
-                        fim.Value.Date.AddDays(1).ToUniversalTime());
-
-                    // Projeção LINQ convertendo UTC para horário local apenas na exibição:
-                    grade.DataSource = vendasPeriodo
-                        .Select(v => new
-                        {
-                            v.Id,
-                            DataLocal = v.DataUtc.ToLocalTime(),
-                            v.Operador,
-                            v.Total
-                        })
-                        .ToList();
-
-                    // Count = número de vendas (cupons), NÃO soma de itens!
-                    resumo.Text = $"Vendas: {vendasPeriodo.Count} | Total: {vendasPeriodo.Sum(v => v.Total):C}";
-                });
-            }
-            finally { b.Enabled = true; }
-        });
-    }
+    AutorizacaoService.ExigirAdministrador(sessao); // Caixa NÃO acessa relatório financeiro!
+    if (inicioUtc.Kind != DateTimeKind.Utc || fimExclusivoUtc.Kind != DateTimeKind.Utc || fimExclusivoUtc <= inicioUtc)
+        throw new ArgumentException("Informe um intervalo UTC válido.");
+    return _vendas.RelatorioAsync(inicioUtc, fimExclusivoUtc);
 }
 ```
-
-### Passo 3 — Conectar em `FormAdministrador.cs` e `Program.cs`
-Passe `VendaService vendas` para `FormAdministrador` e adicione o botão `"Relatório de vendas"` abrindo `using var f = new FormRelatorio(sessao, vendas); f.ShowDialog(this);`.
 
 ---
 
-## 3. Verificação de Fronteiras e Conferência SQL (`A23.01`–`A23.05`)
+## 3. Montando `Views/FormRelatorioVendas` no Designer do VS 2022 (`Shift+F7`)
 
-1. **Massa de fronteiras (`A23.02`):** com orientação do professor, aplique [database/laboratorio/18-fronteiras.sql](database/laboratorio/18-fronteiras.sql) (4 vendas ao redor de `16/10/2026` em `America/Sao_Paulo`). Consulte `16/10/2026` a `16/10/2026` no `FormRelatorio` → entram **exatamente 2 vendas** (soma `R$ 17,00` nessa massa isolada).
-2. **Conferência SQL fixa:**
-   ```sql
-   SELECT count(*), coalesce(sum(total), 0)
-   FROM venda
-   WHERE criado_em >= (DATE '2026-10-16'::timestamp AT TIME ZONE 'America/Sao_Paulo')
-     AND criado_em <  (DATE '2026-10-17'::timestamp AT TIME ZONE 'America/Sao_Paulo');
+### Passo 1 — Criar o Formulário Herdando de `FormBase`
+1. Clique direito em **`Views`** → **Adicionar → Formulário (Windows Forms)...** → nomeie **`FormRelatorioVendas.cs`**.
+2. Em `FormRelatorioVendas.cs` (`F7`), troque `: Form` por **`: FormBase`** e compile (`Ctrl+Shift+B`).
+3. No Designer (`Shift+F7`), configure no formulário (`F4`):
+   - `Text` = `MarketFlow | Relatório de vendas`
+   - `ClientSize` = `790; 484` | `MinimumSize` = `806; 523`
+
+### Passo 2 — Arrastar Todos os 8 Controles
+
+| Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
+| --- | --- | --- | --- |
+| `Label` | `lblInicio` | `Text = Data inicial`; `TabIndex = 0` | *(nenhum)* |
+| `DateTimePicker` | `dtpDataInicial` | `Format = Short`; `TabIndex = 1` | *(nenhum)* |
+| `Label` | `lblFim` | `Text = Data final`; `TabIndex = 2` | *(nenhum)* |
+| `DateTimePicker` | `dtpDataFinal` | `Format = Short`; `TabIndex = 3` | *(nenhum)* |
+| `Button` | `btnConsultar` | `Text = Consultar`; `TabIndex = 4` (configure `FormRelatorioVendas.AcceptButton = btnConsultar`!) | `Click` → `btnConsultar_Click` |
+| `DataGridView` | `dgvVendas` | `ReadOnly = True`; `AllowUserToAddRows = False`; `AllowUserToDeleteRows = False`; `MultiSelect = False`; `RowHeadersVisible = False`; `SelectionMode = FullRowSelect`; `AutoSizeColumnsMode = Fill`; `Anchor = Top, Bottom, Left, Right`; `TabIndex = 5` | *(nenhum)* |
+| `Label` | `lblQuantidadeVendas` | `Text = Vendas: 0`; `Anchor = Bottom, Left`; `TabIndex = 6` | *(nenhum)* |
+| `Label` | `lblFaturamentoTotal` | `Text = Faturamento: R$ 0,00`; `Anchor = Bottom, Left`; `TabIndex = 7` | *(nenhum)* |
+
+### Passo 3 — Configurar as 5 Colunas de `dgvVendas` (`▶` → Editar Colunas...)
+
+| `(Name)` | Tipo da Coluna | `HeaderText` | `DataPropertyName` | `DefaultCellStyle.Format` |
+| --- | --- | --- | --- | --- |
+| `colId` | `DataGridViewTextBoxColumn` | `Venda` | `Id` | *(padrão)* |
+| `colCriadoEmLocal` | `DataGridViewTextBoxColumn` | `Data e hora` | `CriadoEmLocal` | **`dd/MM/yyyy HH:mm:ss`** |
+| `colUsername` | `DataGridViewTextBoxColumn` | `Operador` | `Username` | *(padrão)* |
+| `colFormaPagamento` | `DataGridViewTextBoxColumn` | `Pagamento` | `FormaPagamento` | *(padrão)* |
+| `colTotal` | `DataGridViewTextBoxColumn` | `Total` | `Total` | **`C2`** |
+
+### Arquivo Final: `Views/FormRelatorioVendas.cs`
+```csharp
+using MarketFlowApp.Models.Dtos;
+using MarketFlowApp.Services;
+using MarketFlowApp.Views.Helpers;
+
+namespace MarketFlowApp.Views;
+
+public partial class FormRelatorioVendas : FormBase
+{
+    private readonly SessaoUsuario _sessao = null!;
+    private readonly VendaService _vendas = null!;
+
+    public FormRelatorioVendas()
+    {
+        InitializeComponent();
+        dgvVendas.AutoGenerateColumns = false;
+    }
+
+    public FormRelatorioVendas(SessaoUsuario sessao, VendaService vendas) : this()
+    {
+        AutorizacaoService.ExigirAdministrador(sessao);
+        _sessao = sessao;
+        _vendas = vendas;
+        dtpDataInicial.Value = DateTime.Today;
+        dtpDataFinal.Value = DateTime.Today;
+    }
+
+    private async void btnConsultar_Click(object? sender, EventArgs e) =>
+        await ExecutorSeguroUi.ExecutarAsync(this, async () =>
+        {
+            DateTime inicio = dtpDataInicial.Value.Date;
+            DateTime fim = dtpDataFinal.Value.Date;
+            if (fim < inicio)
+                throw new ArgumentException("A data final deve ser igual ou posterior à data inicial.");
+
+            var vendas = await _vendas.RelatorioAsync(_sessao, inicio.ToUniversalTime(), fim.AddDays(1).ToUniversalTime());
+            dgvVendas.DataSource = vendas.Select(venda => new
+            {
+                venda.Id,
+                CriadoEmLocal = venda.CriadoEmUtc.ToLocalTime(),
+                venda.Username,
+                FormaPagamento = venda.FormaPagamento == "PixSimulado" ? "PIX simulado" : venda.FormaPagamento,
+                venda.Total
+            }).ToList();
+            lblQuantidadeVendas.Text = $"Vendas: {vendas.Count}";
+            lblFaturamentoTotal.Text = $"Faturamento: {vendas.Sum(venda => venda.Total):C}";
+        });
+}
+```
+
+### Passo 4 — Ligar `btnRelatorio` em `FormMenuAdmin.cs` e `Program.cs`
+1. No Designer de `FormMenuAdmin.cs`, altere `btnRelatorio.Enabled = True`.
+2. Em `FormMenuAdmin.cs`, adicione `private readonly VendaService _vendas = null!;`. Altere o construtor com dependências para `FormMenuAdmin(SessaoUsuario sessao, ProdutoService produtos, VendaService vendas) : this()` e inclua `_vendas = vendas;` junto de `_produtos = produtos;`. Preserve o construtor vazio. Substitua `btnRelatorio_Click` pelo bloco:
+   ```csharp
+   private void btnRelatorio_Click(object? sender, EventArgs e)
+   {
+       using var janela = new FormRelatorioVendas(_sessao, _vendas);
+       janela.ShowDialog(this);
+   }
    ```
-3. **Recusas, vazio e escala (`A23.03`–`A23.05`):** data final anterior à inicial (recusada), data futura vazia (`Vendas: 0 | Total: R$ 0,00`), sessão de `Caixa` (`UnauthorizedAccessException`) e registro da proposta de agregação SQL (`COUNT`/`SUM`) + paginação para grandes volumes.
+3. Em `Program.cs`, chame `new FormMenuAdmin(sessao, produtoService, vendaService)` no ramo de administrador. O ramo de caixa continua usando `new FormCaixa(sessao, vendaService)`.
 
-[Anterior: Aula 22](22-Finalizacao-e-Troco.md) · [Próxima: Aula 24 — Cadastro de usuários](24-Cadastro-de-Usuarios.md) · [Índice](README.md)
+---
 
-## Atividades por conceito
+## 4. Laboratório de Fronteiras UTC no phpMyAdmin (`A23.02` e `A23.04`)
 
-Realize as atividades da [aula 23 no caderno complementar](ATIVIDADES-POR-CONCEITO.md#aula-23). Cada conceito tem enunciado e critério de aceite. Reúna as evidências em uma entrega por aula, usando os IDs no [caderno de evidências](CADERNO-DE-EVIDENCIAS.md). Essas tarefas integram a prática e a verificação já previstas no encontro.
+Execute o bloco completo de [database/laboratorio/18-fronteiras.sql](database/laboratorio/18-fronteiras.sql) em um único envio no phpMyAdmin para comprovar o intervalo semiaberto no dia `15/06/2026` em São Paulo (`UTC-03:00`):
+
+```sql
+USE marketflow_db;
+
+CREATE TEMPORARY TABLE laboratorio_venda (
+    id INT PRIMARY KEY,
+    criado_em DATETIME(6) NOT NULL,
+    total DECIMAL(12,2) NOT NULL
+);
+
+INSERT INTO laboratorio_venda VALUES
+    (1, '2026-06-15 02:59:59.999999', 7.00),  -- 14/06 23:59:59.999999 local (FORA)
+    (2, '2026-06-15 03:00:00.000000', 60.30), -- 15/06 00:00:00.000000 local (DENTRO)
+    (3, '2026-06-16 02:59:59.999999', 8.50),  -- 15/06 23:59:59.999999 local (DENTRO)
+    (4, '2026-06-16 03:00:00.000000', 40.00); -- 16/06 00:00:00.000000 local (FORA)
+
+SELECT id, criado_em, total FROM laboratorio_venda
+WHERE criado_em >= '2026-06-15 03:00:00' AND criado_em < '2026-06-16 03:00:00'
+ORDER BY criado_em;
+-- Esperado: ids 2 e 3, total 68,80.
+DROP TEMPORARY TABLE laboratorio_venda;
+```
+
+Teste também na tela: dia de hoje com vendas reais, dia futuro vazio (`Vendas: 0`, `Faturamento: R$ 0,00`), data final anterior à inicial (recusado!) e chamada de `RelatorioAsync` com sessão de `Caixa` (`UnauthorizedAccessException`).
+
+Registre todas as evidências da [Aula 23 no Caderno de Atividades](ATIVIDADES-POR-CONCEITO.md#aula-23) no [Caderno de Evidências](CADERNO-DE-EVIDENCIAS.md).
+
+[Anterior: Aula 22 — Finalização e troco](22-Finalizacao-e-Troco.md) · [Próxima: Aula 24 — Cadastro de usuários](24-Cadastro-de-Usuarios.md) · [Índice](README.md)

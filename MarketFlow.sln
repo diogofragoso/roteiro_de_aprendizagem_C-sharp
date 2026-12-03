@@ -1,0 +1,36 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{A0AA9DD7-4172-4A95-8082-D10FCE8409E1}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MarketFlowApp", "src\MarketFlowApp\MarketFlowApp.csproj", "{EE95D11B-EF18-4184-A44B-2C1BA35EDE8A}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{773F5992-A7E6-418A-B196-F889BD116DF8}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MarketFlowApp.Verificacoes", "tests\MarketFlowApp.Verificacoes\MarketFlowApp.Verificacoes.csproj", "{65A9CB37-296A-44B3-840B-9EDB510EA01C}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{EE95D11B-EF18-4184-A44B-2C1BA35EDE8A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EE95D11B-EF18-4184-A44B-2C1BA35EDE8A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EE95D11B-EF18-4184-A44B-2C1BA35EDE8A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EE95D11B-EF18-4184-A44B-2C1BA35EDE8A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{65A9CB37-296A-44B3-840B-9EDB510EA01C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{65A9CB37-296A-44B3-840B-9EDB510EA01C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{65A9CB37-296A-44B3-840B-9EDB510EA01C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{65A9CB37-296A-44B3-840B-9EDB510EA01C}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{EE95D11B-EF18-4184-A44B-2C1BA35EDE8A} = {A0AA9DD7-4172-4A95-8082-D10FCE8409E1}
+		{65A9CB37-296A-44B3-840B-9EDB510EA01C} = {773F5992-A7E6-418A-B196-F889BD116DF8}
+	EndGlobalSection
+EndGlobal

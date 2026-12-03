@@ -1,4 +1,4 @@
-param([string]$Destino = 'artifacts/checkpoints')
+﻿param([string]$Destino = 'artifacts/checkpoints')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $saida = [IO.Path]::GetFullPath((Join-Path $repo $Destino))
@@ -10,37 +10,6 @@ function Escrever([string]$relativo, [string]$texto) {
     $arquivo = Join-Path $script:etapa $relativo
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($arquivo)) | Out-Null
     [IO.File]::WriteAllText($arquivo, $texto.Replace("`r`n", "`n").TrimEnd() + "`n", $utf8)
-}
-function Fonte([string]$relativo) { [IO.File]::ReadAllText((Join-Path $repo ('src/SupermercadoApp/' + $relativo))).Replace("`r`n", "`n") }
-function Copiar([string]$relativo) { Escrever $relativo (Fonte $relativo) }
-# Os membros de primeiro nivel das classes da referencia usam quatro espacos.
-# Falha explicitamente se um metodo esperado deixar de existir.
-function Membros([string]$texto, [string[]]$nomes) {
-    $posicoes = [regex]::Matches($texto, '(?m)^    (?:public|private) [^\n]*\(')
-    if ($posicoes.Count -eq 0) { throw 'Classe sem membros reconhecidos' }
-    $fim = $texto.LastIndexOf("`n}")
-    $resultado = $texto.Substring(0, $posicoes[0].Index)
-    $encontrados = @()
-    for ($i = 0; $i -lt $posicoes.Count; $i++) {
-        $inicio = $posicoes[$i].Index
-        $limite = if ($i + 1 -lt $posicoes.Count) { $posicoes[$i+1].Index } else { $fim }
-        $trecho = $texto.Substring($inicio, $limite - $inicio)
-        foreach ($nome in $nomes) {
-            if ($posicoes[$i].Value -match ('\b' + [regex]::Escape($nome) + '\(')) {
-                $resultado += $trecho; $encontrados += $nome; break
-            }
-        }
-    }
-    foreach ($nome in $nomes) { if ($nome -notin $encontrados) { throw "Membro nao encontrado: $nome" } }
-    return $resultado.TrimEnd() + "`n}`n"
-}
-function Contrato([string]$nome, [string[]]$metodos) {
-    $texto = Fonte "Repositories/$nome.cs"
-    $declaracoes = [regex]::Matches($texto, '(?m)^    Task[^;]+;')
-    foreach ($decl in $declaracoes) {
-        if (-not ($metodos | Where-Object { $decl.Value -match ('\b' + $_ + '\(') })) { $texto = $texto.Replace($decl.Value, '') }
-    }
-    Escrever "Repositories/$nome.cs" $texto
 }
 $console = @{}
 $console[0] = 'Console.WriteLine("Laboratorio pronto. Entrada: valores; processamento: regras; saida: mensagens.");'
@@ -134,21 +103,56 @@ if (alternativo.Executar()[0].Nome != "Cafe") throw new Exception("Dependencia n
 try { servico.ValidarPreco(-1); throw new Exception("Preco invalido aceito"); }
 catch (ArgumentException erro) { Console.WriteLine(erro.Message); }
 '@
+
+$app = Join-Path $repo 'src/MarketFlowApp'
+function Fonte([string]$relativo) {
+    [IO.File]::ReadAllText((Join-Path $app $relativo)).Replace([string][char]13, '')
+}
+function Copiar([string]$relativo) {
+    Escrever $relativo (Fonte $relativo)
+}
+function Copiar-Pasta([string]$origem, [string]$destino) {
+    foreach ($arquivo in Get-ChildItem -LiteralPath $origem -File -Recurse) {
+        $relativo = $arquivo.FullName.Substring($origem.Length + 1)
+        if ($relativo -notmatch '(^|[\\/])(bin|obj)([\\/]|$)' -and $arquivo.Name -ne 'appsettings.local.json') {
+            Escrever (Join-Path $destino $relativo) ([IO.File]::ReadAllText($arquivo.FullName))
+        }
+    }
+}
+function Escrever-Sql([string]$arquivo) {
+    Escrever "database/$arquivo" ([IO.File]::ReadAllText((Join-Path $repo "database/$arquivo")))
+}
+function Limitar-Tela([string]$nome, [string[]]$ocultos, [switch]$somenteSair) {
+    $arq = "Views/$nome.Designer.cs"
+    $designer = Fonte $arq
+    foreach ($controle in $ocultos) {
+        $linha = '        {0}.Name = "{0}";' -f $controle
+        if (-not $designer.Contains($linha)) { throw "Controle ausente: $controle" }
+        $designer = $designer.Replace($linha, $linha + [char]10 + "        $controle.Visible = false;")
+    }
+    if ($somenteSair) {
+        $designer = [regex]::Replace($designer, '(?m)^.*\+= (?!btnSair_Click)\w+;\n', '')
+        $designer = [regex]::Replace($designer, '(?m)^ *AcceptButton = .*;\n', '')
+    }
+    Escrever $arq $designer
+}
+
 for ($n = 0; $n -le 20; $n++) {
     $num = '{0:D2}' -f $n
     $script:etapa = Join-Path $saida $num
-    [IO.Directory]::CreateDirectory($script:etapa) | Out-Null
-    if ($n -ge 5) {
-        foreach ($pasta in @('Models','Services','Repositories','Infrastructure','Views')) {
-            [IO.Directory]::CreateDirectory((Join-Path $script:etapa $pasta)) | Out-Null
-        }
-    }
     Escrever 'global.json' ([IO.File]::ReadAllText((Join-Path $repo 'global.json')))
-    $projeto = [IO.File]::ReadAllText((Join-Path $repo 'src/SupermercadoApp/SupermercadoApp.csproj'))
-    if ($n -lt 5) { $projeto = $projeto.Replace('WinExe','Exe').Replace('net10.0-windows','net10.0').Replace('<UseWindowsForms>true</UseWindowsForms>','') }
-    if ($n -lt 8) { $projeto = [regex]::Replace($projeto, '(?s)  <ItemGroup>.*?</ItemGroup>', '') }
-    elseif ($n -lt 9) { $projeto = [regex]::Replace($projeto, '    <PackageReference Include="Microsoft.Extensions.Identity.Core"[^\n]+\n', '') }
-    Escrever 'SupermercadoApp.csproj' $projeto
+    if ($n -lt 5) {
+        Escrever 'MarketFlowApp.csproj' @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+</Project>
+'@
+    }
     if ($n -lt 5) {
         Escrever 'Program.cs' $console[$n]
         if ($n -ge 3) {
@@ -189,314 +193,186 @@ public class ConsultaProdutosService(IConsultaProdutos produtos)
 '@
         }
     }
-    elseif ($n -le 8) {
-        $comportamento = if ($n -ge 6) { @'
-    private void Entrar(object? sender, EventArgs e)
-    {
-        if (string.IsNullOrWhiteSpace(txtUsuario.Text) || txtSenha.Text.Length == 0)
-        { MessageBox.Show("Preencha usuario e senha."); return; }
-        MessageBox.Show("Campos preenchidos. Autenticacao entra na aula 09.");
+
+    if ($n -lt 5) { continue }
+    $projeto = Fonte 'MarketFlowApp.csproj'
+    if ($n -lt 8) {
+        $projeto = [regex]::Replace($projeto, '(?m)^    <PackageReference[^\n]+\n', '')
+    } elseif ($n -eq 8) {
+        $projeto = [regex]::Replace($projeto, '(?m)^    <PackageReference Include="Microsoft.Extensions.Identity.Core"[^\n]+\n', '')
     }
-'@ } else { '' }
-        $campo = ''; $parametro = ''; $atribuicao = ''; $diagnostico = ''
+    if ($n -eq 20) {
+        $projeto = $projeto.Replace('</Project>', '  <ItemGroup><Compile Remove="tests/**/*.cs" /></ItemGroup>' + [char]10 + '</Project>')
+    }
+    Escrever 'MarketFlowApp.csproj' $projeto
+    foreach ($pasta in @('Models','Services','Repositories','Infrastructure','Views')) {
+        [void][IO.Directory]::CreateDirectory((Join-Path $script:etapa $pasta))
+    }
+    Copiar 'Views/FormBase.cs'
+    if ($n -ge 7) {
+        Escrever-Sql '000-setup-banco-usuario.sql'
+        Escrever-Sql '001-usuarios.sql'
+    }
+    if ($n -lt 9) {
         if ($n -eq 8) {
-            Copiar 'Infrastructure/Banco.cs'
-            $campo = 'private readonly Npgsql.NpgsqlDataSource banco;'
-            $parametro = 'Npgsql.NpgsqlDataSource banco'
-            $atribuicao = 'this.banco = banco;'
-            $diagnostico = @'
-        var teste = new Button { Text = "Testar conexao", Top = 210, Width = 180 };
-        Controls.Add(teste);
-        teste.Click += async (_, _) =>
-        {
-            teste.Enabled = false;
-            try { await using var cmd = banco.CreateCommand("SELECT 1"); MessageBox.Show($"Resultado: {await cmd.ExecuteScalarAsync()}"); }
-            catch (Exception) { MessageBox.Show("Verifique rede e configuracao."); }
-            finally { teste.Enabled = true; }
-        };
+            foreach ($arquivo in @('Infrastructure/ConfiguracaoBanco.cs','Infrastructure/BancoDados.cs',
+                    'Views/Helpers/ExecutorSeguroUi.cs','appsettings.example.json','Views/FormLogin.Designer.cs')) {
+                Copiar $arquivo
+            }
+            $login = Fonte 'Views/FormLogin.cs'
+            $login = [regex]::Replace($login, '(?m)^using MarketFlowApp\.(Models\.Dtos|Services);\n', '')
+            $login = [regex]::Replace($login, '(?ms)^    private readonly AutenticacaoService.*?(?=^    private async void FormLogin_Shown)', @'
+    public FormLogin() => InitializeComponent();
+
+    public FormLogin(MySqlDataSource banco) : this() => _banco = banco;
+
+
+'@)
+            $login = [regex]::Replace($login, '(?ms)^    private async void btnEntrar_Click.*\z', @'
+    private void btnEntrar_Click(object? sender, EventArgs e) =>
+        MessageBox.Show(this, "Autenticação será ligada na Aula 14.");
+}
+'@)
+            Escrever 'Views/FormLogin.cs' $login
+        } else {
+            Limitar-Tela 'FormLogin' @('btnTestarConexao','lblStatusConexao')
+            if ($n -eq 5) {
+                Limitar-Tela 'FormLogin' @('lblUsuario','txtUsuario','lblSenha','txtSenha','btnEntrar',
+                    'btnTestarConexao','lblStatusConexao')
+            }
+            Escrever 'Views/FormLogin.cs' @'
+namespace MarketFlowApp.Views;
+
+public partial class FormLogin : FormBase
+{
+    public FormLogin() => InitializeComponent();
+    private void FormLogin_Shown(object? sender, EventArgs e) { }
+    private void btnTestarConexao_Click(object? sender, EventArgs e) { }
+
+    private void btnEntrar_Click(object? sender, EventArgs e)
+    {
+        string mensagem = string.IsNullOrWhiteSpace(txtUsuario.Text) || txtSenha.TextLength == 0
+            ? "Preencha usuário e senha."
+            : "Campos preenchidos. O login usa o banco a partir da Aula 14.";
+        txtSenha.Clear();
+        MessageBox.Show(this, mensagem, "MarketFlow");
+    }
+}
 '@
         }
-        Escrever 'Views/FormLogin.cs' @"
-namespace SupermercadoApp.Views;
-public partial class FormLogin : Form
-{
-    $campo
-    public FormLogin($parametro) { InitializeComponent(); $atribuicao
-    $diagnostico
-    }
-    $comportamento
-}
-"@
-        $controles = if ($n -ge 6) { @'
-        txtUsuario = new TextBox { Name = "txtUsuario", Top = 50, Width = 240, TabIndex = 0, MaxLength = 50 };
-        txtSenha = new TextBox { Name = "txtSenha", Top = 110, Width = 240, TabIndex = 1, MaxLength = 128, UseSystemPasswordChar = true };
-        btnLogin = new Button { Name = "btnLogin", Text = "Entrar", Top = 160, TabIndex = 2 };
-        Controls.Add(new Label { Text = "Usuario", Top = 25 }); Controls.Add(txtUsuario);
-        Controls.Add(new Label { Text = "Senha", Top = 85 }); Controls.Add(txtSenha); Controls.Add(btnLogin);
-        AcceptButton = btnLogin; btnLogin.Click += Entrar;
-'@ } else { '' }
-        $declaracoes = if ($n -ge 6) { 'private TextBox txtUsuario = null!; private TextBox txtSenha = null!; private Button btnLogin = null!;' } else { '' }
-        Escrever 'Views/FormLogin.Designer.cs' @"
-namespace SupermercadoApp.Views;
-partial class FormLogin
-{
-    $declaracoes
-    private void InitializeComponent()
-    {
-        Text = "MarketFlow - Login"; ClientSize = new Size(420, 300);
-        StartPosition = FormStartPosition.CenterScreen;
-        FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
-        $controles
-    }
-}
-"@
-        $abertura = if ($n -eq 8) { 'using var banco = SupermercadoApp.Infrastructure.Banco.Criar(); Application.Run(new SupermercadoApp.Views.FormLogin(banco));' } else { 'Application.Run(new SupermercadoApp.Views.FormLogin());' }
-        Escrever 'Program.cs' @"
-internal static class Program
-{
-    [STAThread] private static void Main()
-    {
-        ApplicationConfiguration.Initialize();
-        try { $abertura }
-        catch (InvalidOperationException erro) { MessageBox.Show(erro.Message); }
-    }
-}
-"@
-    }
-    else {
-        foreach ($arquivo in @('Infrastructure/Banco.cs','Models/Perfil.cs','Models/Credencial.cs','Models/Sessao.cs','Repositories/IUsuarioRepository.cs','Repositories/UsuarioRepository.cs','Services/AutenticacaoService.cs','Views/FormLogin.cs','Views/Ui.cs')) { Copiar $arquivo }
-        if ($n -ge 10) { Copiar 'Views/FormUsuarios.cs' }
-        if ($n -ge 11) {
-            Copiar 'Models/Produto.cs'
-            $metodos = @('SalvarAsync')
-            if ($n -ge 12) { $metodos += 'ListarAsync' }
-            if ($n -ge 13) { $metodos += 'InativarAsync' }
-            if ($n -ge 14) { $metodos += 'ReporAsync' }
-            $servico = Membros (Fonte 'Services/ProdutoService.cs') $metodos
-            Escrever 'Services/ProdutoService.cs' $servico
-            if ($n -ge 15) { $metodos += 'BuscarCodigoAsync' }
-            Contrato 'IProdutoRepository' $metodos
-            if ($n -eq 11) {
-                Escrever 'Repositories/ProdutoEmMemoriaRepository.cs' @'
-using SupermercadoApp.Repositories;
-namespace SupermercadoApp.Repositories;
-public sealed class ProdutoEmMemoriaRepository : IProdutoRepository
-{
-    public int Chamadas { get; private set; }
-    public Task SalvarAsync(int id, string codigo, string nome, decimal preco)
-    { Chamadas++; return Task.CompletedTask; }
-}
-'@
-            } else {
-                Escrever 'Repositories/ProdutoRepository.cs' (Membros (Fonte 'Repositories/ProdutoRepository.cs') (@('Ler') + $metodos))
-                if ($n -eq 12) {
-                    Escrever 'Views/FormProdutos.cs' @'
-using SupermercadoApp.Models;
-using SupermercadoApp.Services;
-namespace SupermercadoApp.Views;
-public sealed class FormProdutos : Form
-{
-    public FormProdutos(Sessao sessao, ProdutoService produtos)
-    {
-        Permissoes.ExigirAdministrador(sessao);
-        var p = Ui.Preparar(this, "Produtos");
-        var busca = Ui.Texto(p, "Nome ou codigo - ate 200 resultados");
-        var grade = Ui.Grade(p);
-        async Task Carregar() => grade.DataSource = (await produtos.ListarAsync(sessao, busca.Text)).ToList();
-        Ui.Botao(p, "Buscar", async (_, _) => await Ui.ExecutarAsync(Carregar));
-        Shown += async (_, _) => await Ui.ExecutarAsync(Carregar);
-    }
-}
-'@
-                } elseif ($n -eq 13) {
-                    $form = Fonte 'Views/FormProdutos.cs'
-                    $a = $form.IndexOf('        p.Controls.Add(Ui.Rotulo("Quantidade para repor')
-                    $b = $form.IndexOf('        Shown +=', $a)
-                    if ($a -lt 0 -or $b -lt 0) { throw 'Bloco de reposicao nao localizado' }
-                    Escrever 'Views/FormProdutos.cs' ($form.Remove($a, $b-$a))
-                } else { Copiar 'Views/FormProdutos.cs' }
-            }
-        }
-        if ($n -ge 15) {
-            Copiar 'Models/ItemCarrinho.cs'; Copiar 'Services/Carrinho.cs'
-            $venda = Fonte 'Services/VendaService.cs'
-            if ($n -eq 15) { $venda = $venda.Replace('IVendaRepository vendas, IProdutoRepository produtos','IProdutoRepository produtos'); $venda = Membros $venda @('BuscarProdutoAsync') }
-            elseif ($n -lt 18) { $venda = Membros $venda @('BuscarProdutoAsync','ConsultarAsync','FinalizarAsync') }
-            Escrever 'Services/VendaService.cs' $venda
-            if ($n -ge 16) {
-                foreach ($modelo in @('PedidoItem','VendaConfirmada','ResumoVenda')) { Copiar "Models/$modelo.cs" }
-                $metodosVenda = @('BuscarAsync','FinalizarAsync')
-                if ($n -ge 18) { $metodosVenda += 'RelatorioAsync' }
-                Contrato 'IVendaRepository' $metodosVenda
-                Escrever 'Repositories/VendaRepository.cs' (Membros (Fonte 'Repositories/VendaRepository.cs') $metodosVenda)
-            }
-            if ($n -ge 17) { Copiar 'Views/FormCaixa.cs' }
-            else {
-                $form = Fonte 'Views/FormCaixa.cs'
-                $a = $form.IndexOf('        edicao.Controls.Add(Ui.Rotulo("Valor recebido')
-                $form = $form.Substring(0,$a)
-                $form = $form.Replace('    private bool pendente;', '').Replace('    private decimal recebidoPendente;', '')
-                if ($n -eq 15) { $form = $form.Replace('    private Guid operacao = Guid.NewGuid();','').Replace('operacao = Guid.NewGuid();','') }
-                if ($n -eq 16) {
-                    $form += @'
-        Ui.Botao(p, "Teste controlado: recebido 100 / mesma chave", async (_, _) =>
-            await Ui.ExecutarAsync(async () =>
-            {
-                var resultado = await vendas.FinalizarAsync(sessao, operacao, carrinho.Itens, 100m);
-                MessageBox.Show($"Venda {resultado.Id}; total {resultado.Total:C}; operacao {operacao}");
-            }));
-'@
-                }
-                $form += "`n        Ui.Botao(p, `"Sair / trocar usuario`", (_, _) => Close());`n    }`n}`n"
-                # Campo executando so e lido pelo pagamento definitivo na aula 17.
-                $form = $form.Replace('    private bool executando;', '').Replace('executando = true;', '').Replace('executando = false;', '')
-                Escrever 'Views/FormCaixa.cs' $form
-            }
-        }
-        if ($n -ge 18) { Copiar 'Views/FormRelatorio.cs' }
-        if ($n -ge 10) {
-            $paramAdmin = 'Sessao sessao'
-            $botoes = ''
-            if ($n -ge 11) { $paramAdmin += ', ProdutoService produtos' }
-            if ($n -eq 11) { $botoes += 'Ui.Botao(p, "Verificar preco zero", async (_, _) => await Ui.ExecutarAsync(() => produtos.SalvarAsync(sessao, 0, "000123", "Arroz", 0)));' }
-            if ($n -ge 12) { $botoes += 'Ui.Botao(p, "Produtos", (_, _) => { using var f = new FormProdutos(sessao, produtos); f.ShowDialog(this); });' }
-            if ($n -ge 18) { $paramAdmin += ', VendaService vendas'; $botoes += 'Ui.Botao(p, "Relatorio", (_, _) => { using var f = new FormRelatorio(sessao, vendas); f.ShowDialog(this); });' }
-            if ($n -ge 19) { $paramAdmin += ', AutenticacaoService usuarios'; $botoes += 'Ui.Botao(p, "Usuarios", (_, _) => { using var f = new FormUsuarios(sessao, usuarios); f.ShowDialog(this); });' }
-            Escrever 'Views/FormAdministrador.cs' @"
-using SupermercadoApp.Models;
-using SupermercadoApp.Services;
-namespace SupermercadoApp.Views;
-public sealed class FormAdministrador : Form
-{
-    public FormAdministrador($paramAdmin)
-    {
-        Permissoes.ExigirAdministrador(sessao);
-        var p = Ui.Preparar(this, "Administracao", 480, 350);
-        p.Controls.Add(Ui.Rotulo(sessao.Username));
-        $botoes
-        Ui.Botao(p, "Sair / trocar usuario", (_, _) => Close());
-    }
-}
-"@
-            if ($n -ge 19) { Copiar 'Views/FormAdministrador.cs' }
-            if ($n -lt 15) {
-                Escrever 'Views/FormCaixa.cs' @'
-using SupermercadoApp.Models;
-using SupermercadoApp.Services;
-namespace SupermercadoApp.Views;
-public sealed class FormCaixa : Form
-{
-    public FormCaixa(Sessao sessao)
-    {
-        Permissoes.ExigirCaixa(sessao);
-        var p = Ui.Preparar(this, "Caixa", 480, 300);
-        p.Controls.Add(Ui.Rotulo(sessao.Username));
-        Ui.Botao(p, "Sair / trocar usuario", (_, _) => Close());
-    }
-}
-'@
-            }
-        }
-        $composicao = ''
-        if ($n -eq 11) { $composicao += 'var produtoService = new ProdutoService(new ProdutoEmMemoriaRepository());' }
-        if ($n -ge 12) { $composicao += 'var produtos = new ProdutoRepository(banco); var produtoService = new ProdutoService(produtos);' }
-        if ($n -eq 15) { $composicao += 'var vendaService = new VendaService(produtos);' }
-        if ($n -ge 16) { $composicao += 'var vendaService = new VendaService(new VendaRepository(banco), produtos);' }
-        $abrir = 'MessageBox.Show($"Bem-vindo, {sessao.Username}");'
-        if ($n -ge 10) {
-            $adminArgs = 'sessao'; $caixaArgs = 'sessao'
-            if ($n -ge 11) { $adminArgs += ', produtoService' }
-            if ($n -ge 15) { $caixaArgs += ', vendaService' }
-            if ($n -ge 18) { $adminArgs += ', vendaService' }
-            if ($n -ge 19) { $adminArgs = 'sessao, produtoService, autenticacao, vendaService' }
-            $abrir = @"
-if (args.Contains("--preparar-caixa"))
-{
-    Permissoes.ExigirAdministrador(sessao);
-    using var cadastro = new FormUsuarios(sessao, autenticacao); cadastro.ShowDialog(); return;
-}
-using Form principal = sessao.Perfil == Perfil.Administrador
-    ? new FormAdministrador($adminArgs) : new FormCaixa($caixaArgs);
-principal.ShowDialog();
-"@
+        $inicio = if ($n -eq 8) {
+            'using var banco = MarketFlowApp.Infrastructure.BancoDados.Criar(); Application.Run(new FormLogin(banco));'
+        } else {
+            'Application.Run(new FormLogin());'
         }
         Escrever 'Program.cs' @"
-using System.Globalization;
-using SupermercadoApp.Infrastructure;
-using SupermercadoApp.Models;
-using SupermercadoApp.Repositories;
-using SupermercadoApp.Services;
-using SupermercadoApp.Views;
+using MarketFlowApp.Views;
+
 internal static class Program
 {
-    [STAThread] private static void Main(string[] args)
+    [STAThread]
+    private static void Main()
     {
-        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("pt-BR");
         ApplicationConfiguration.Initialize();
         try
         {
-            using var banco = Banco.Criar();
-            var autenticacao = new AutenticacaoService(new UsuarioRepository(banco));
-            $composicao
-            if (args.Contains("--preparar-admin"))
-            { using var preparo = new FormLogin(autenticacao, true); preparo.ShowDialog(); return; }
-            while (true)
-            {
-                using var login = new FormLogin(autenticacao);
-                if (login.ShowDialog() != DialogResult.OK || login.SessaoAutenticada is not { } sessao) break;
-                $abrir
+            $inicio
+        }
+        catch (InvalidOperationException ex)
+        {
+            MessageBox.Show(ex.Message, "MarketFlow");
+        }
+    }
+}
+"@
+        continue
+    }
+
+    if ($n -le 10) {
+        foreach ($arquivo in @('Infrastructure/ConfiguracaoBanco.cs','Infrastructure/BancoDados.cs',
+                'Infrastructure/BloqueioNomeado.cs','Models/EntidadeBase.cs','Models/PerfilUsuario.cs',
+                'Models/Usuario.cs','Models/Dtos/SessaoUsuario.cs','Services/AutorizacaoService.cs',
+                'Services/AutenticacaoService.cs','Repositories/IUsuarioRepository.cs','Repositories/UsuarioRepository.cs',
+                'appsettings.example.json','Views/Helpers/ExecutorSeguroUi.cs','Views/FormLogin.cs','Views/FormLogin.Designer.cs')) {
+            Copiar $arquivo
+        }
+        if ($n -eq 10) {
+            Limitar-Tela 'FormMenuAdmin' @('btnProdutos','btnUsuarios','btnRelatorio') -somenteSair
+            Limitar-Tela 'FormCaixa' @('pnlEdicao','lblStatusOperacao','btnFinalizarVenda') -somenteSair
+            foreach ($nome in @('FormMenuAdmin','FormCaixa')) {
+                $perfil = if ($nome -eq 'FormMenuAdmin') { 'Administrador' } else { 'Caixa' }
+                Escrever "Views/$nome.cs" @"
+using MarketFlowApp.Models.Dtos;
+using MarketFlowApp.Services;
+
+namespace MarketFlowApp.Views;
+
+public partial class $nome : FormBase
+{
+    public $nome() => InitializeComponent();
+
+    public $nome(SessaoUsuario sessao) : this()
+    {
+        AutorizacaoService.Exigir${perfil}(sessao);
+        Text = sessao.Username;
+    }
+
+    private void btnSair_Click(object? sender, EventArgs e) => Close();
+}
+"@
             }
+            $rota = @'
+                using Form janela = sessao.Perfil == PerfilUsuario.Administrador
+                    ? new FormMenuAdmin(sessao)
+                    : new FormCaixa(sessao);
+                janela.ShowDialog();
+'@
+        } else {
+            $rota = '                MessageBox.Show($"Sessão autenticada: {sessao.Username}.", "MarketFlow");'
         }
-        catch (Exception erro)
-        { MessageBox.Show(erro is InvalidOperationException or UnauthorizedAccessException ? erro.Message : "Falha ao iniciar. Confira configuracao."); }
+        $programa = Fonte 'Program.cs'
+        $programa = [regex]::Replace($programa, '(?m)^.*(?:var produtos =|var produtoService =|var vendaService =).*\n', '')
+        $programa = [regex]::Replace($programa, '(?ms)^ *if \(args.Contains\("--preparar-caixa"\)\).*?^ *}\n', '')
+        $programa = [regex]::Replace($programa, '(?ms)^                using Form janela.*?janela\.ShowDialog\(\);', $rota.Replace('$', '$$'))
+        Escrever 'Program.cs' $programa
+        continue
     }
-}
-"@
+
+    foreach ($pasta in @('Models','Services','Repositories','Infrastructure','Views')) {
+        Copiar-Pasta (Join-Path $app $pasta) $pasta
     }
-    if ($n -ge 7) { Escrever 'database/001-usuarios.sql' ([IO.File]::ReadAllText((Join-Path $repo 'database/001-usuarios.sql'))) }
-    if ($n -ge 11) { Escrever 'database/002-produtos.sql' ([IO.File]::ReadAllText((Join-Path $repo 'database/002-produtos.sql'))) }
-    if ($n -ge 16) { Escrever 'database/003-vendas.sql' ([IO.File]::ReadAllText((Join-Path $repo 'database/003-vendas.sql'))) }
+    Copiar 'Program.cs'
+    Copiar 'appsettings.example.json'
+    Escrever-Sql '002-produtos-estoque.sql'
+    if ($n -ge 12) { Escrever-Sql '004-seed-laboratorio-opcional.sql' }
+    if ($n -ge 16) { Escrever-Sql '003-vendas.sql' }
+
+    $ocultos = @()
+    if ($n -lt 12) { $ocultos += 'btnProdutos' }
+    if ($n -lt 18) { $ocultos += 'btnRelatorio' }
+    if ($n -lt 19) { $ocultos += 'btnUsuarios' }
+    if ($ocultos.Count) { Limitar-Tela 'FormMenuAdmin' $ocultos }
+
+    $ocultos = @()
+    if ($n -lt 13) {
+        $ocultos += @('lblEdicao','lblCodigo','txtCodigo','lblNome','txtNome','lblPreco','numPreco',
+            'btnNovo','btnEditar','btnSalvar','btnInativar')
+    }
+    if ($n -lt 14) { $ocultos += @('lblReposicao','numQtdReposicao','btnRepor') }
+    if ($ocultos.Count) { Limitar-Tela 'FormProdutos' $ocultos }
+    if ($n -lt 15) {
+        Limitar-Tela 'FormCaixa' @('pnlEdicao','lblStatusOperacao','btnFinalizarVenda')
+    } elseif ($n -lt 17) {
+        Limitar-Tela 'FormCaixa' @('lblFormaPagamento','cmbFormaPagamento','lblValorRecebido',
+            'numValorRecebido','lblTrocoPrevisto','btnFinalizarVenda')
+    }
+
     if ($n -eq 20) {
-        $teste = [IO.File]::ReadAllText((Join-Path $repo 'tests/SupermercadoApp.Verificacoes/SupermercadoApp.Verificacoes.csproj')).Replace('../../src/SupermercadoApp/SupermercadoApp.csproj','../../SupermercadoApp.csproj')
-        # Evita incluir os arquivos do console de testes no projeto principal.
-        $projeto = $projeto.Replace('</Project>', '<ItemGroup><Compile Remove="tests/**/*.cs" /></ItemGroup></Project>')
-        Escrever 'SupermercadoApp.csproj' $projeto
-        Escrever 'tests/Verificacoes/Verificacoes.csproj' $teste
-        Escrever 'tests/Verificacoes/Program.cs' ([IO.File]::ReadAllText((Join-Path $repo 'tests/SupermercadoApp.Verificacoes/Program.cs')))
+        Copiar-Pasta (Join-Path $repo 'tests/MarketFlowApp.Verificacoes') 'tests/MarketFlowApp.Verificacoes'
+        $relativo = 'tests/MarketFlowApp.Verificacoes/MarketFlowApp.Verificacoes.csproj'
+        $teste = [IO.File]::ReadAllText((Join-Path $script:etapa $relativo))
+        Escrever $relativo ($teste.Replace('../../src/MarketFlowApp/MarketFlowApp.csproj', '../../MarketFlowApp.csproj'))
     }
-    $inventario = Get-ChildItem -LiteralPath $script:etapa -Recurse -File | ForEach-Object { $_.FullName.Substring($script:etapa.Length + 1).Replace('\','/') } | Sort-Object
-    $assinaturas = foreach ($fonte in Get-ChildItem -LiteralPath $script:etapa -Recurse -File -Filter '*.cs') {
-        $relativo = $fonte.FullName.Substring($script:etapa.Length + 1)
-        foreach ($assinatura in [regex]::Matches([IO.File]::ReadAllText($fonte.FullName), '(?m)^\s*public (?:static )?(?:async )?[^\r\n]+\(')) {
-            $relativo + ': ' + $assinatura.Value.Trim()
-        }
-    }
-    Escrever 'METODOS.txt' ($assinaturas -join "`n")
-    $lista = ($inventario | ForEach-Object { '- ' + $_ }) -join "`n"
-    $preparo = if ($n -lt 8) { 'Sem banco para executar o aplicativo nesta etapa.' } else { 'Configure SUPERMERCADO_DB localmente e execute os scripts disponiveis na ordem, uma vez. Nao publique credenciais.' }
-    $ferramenta = if ($n -ge 10 -and $n -lt 19) { 'FormUsuarios esta antecipado apenas para --preparar-caixa, ferramenta do professor com autenticacao administrativa. Nao aparece no menu normal.' } else { '' }
-    Escrever 'README.md' @"
-# Checkpoint $num
-
-Resultado da aula $num. Para comecar a aula seguinte, copie esta pasta para sua area de trabalho. A versao 00 e o console inicial da aula 01. Nao modifique os checkpoints de outros estudantes.
-
-$preparo
-
-$ferramenta
-
-Compilar: dotnet build SupermercadoApp.csproj -c Release
-
-Executar: dotnet run --project SupermercadoApp.csproj
-
-Consoles 00-04: acrescente -- --verificar para verificacao sem entrada interativa.
-
-Os fontes deste checkpoint usam apenas os recursos introduzidos ate esta etapa, exceto a ferramenta docente identificada acima. A versao 09 oferece login em codigo para recuperacao; o adaptador Designer esta no capitulo.
-
-METODOS.txt lista assinaturas publicas para comparar com a etapa anterior. O mapa de arquivos/metodos por aula tambem esta em src/README.md da referencia.
-
-## Inventario
-
-$lista
-"@
 }
-Write-Output "21 checkpoints gerados em $saida"
+
+Write-Output "21 checkpoints gerados em $saida."

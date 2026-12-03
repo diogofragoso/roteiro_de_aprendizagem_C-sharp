@@ -1,226 +1,299 @@
-# Aula 16 — Modelagem de Produtos, Regras de Validação e Testes com Fake em Memória
+# Aula 16 — Modelo Rico de Produtos, Regras de Domínio e Testes com Fake em Memória
 
-**Duração:** 3h30. **Pré-requisito:** [Aula 15](15-Sessao-e-Perfis.md). **Entrega:** tabelas `produto` e `movimento_estoque` criadas no banco, modelo `Produto`, contrato `IProdutoRepository`, serviço `ProdutoService.SalvarAsync` e suíte executável de fronteiras usando um repositório **Fake** em memória (`A16.01`–`A16.05`).
+**Duração:** 3h30. **Pré-requisito:** [Aula 15](15-Sessao-e-Perfis.md). **Entrega:** tabelas `produto` e `movimento_estoque` criadas no MySQL/XAMPP, entidades encapsuladas `Produto` (herdando `EntidadeBase`) e `MovimentoEstoque`, contrato `IProdutoRepository`, serviço `ProdutoService` e suíte de testes de fronteira com repositório Fake em memória (`A16.01`–`A16.05`).
 
 | Bloco | Minutos | Atividade |
 | --- | ---: | --- |
-| Retomada | 15 | Revisar autorização de administrador e as 5 camadas da Aula 08 |
-| Explicação | 30 | PK/FK, saldo vs histórico, `numeric(10,2)`, padrão `is < ... or > ...` e dublê Fake |
-| Construção | 60 | Aplicar `002-produtos.sql` e construir `Produto`, `IProdutoRepository` e `ProdutoService` |
+| Retomada | 15 | Revisar `EntidadeBase`, autorização e as 5 camadas da Aula 08 |
+| Explicação | 30 | PK/FK no InnoDB, saldo vs histórico, `DECIMAL(10,2)`, encapsulamento forte e dublê Fake |
+| Construção | 60 | Aplicar `002-produtos-estoque.sql`, criar `Produto`, `MovimentoEstoque` e `IProdutoRepository` |
 | Intervalo | 15 | Pausa |
-| Prática | 60 | Construir `ProdutoEmMemoriaRepository` (Fake) e executar todos os testes de fronteira |
-| Entrega | 30 | Demonstrar contador de chamadas do Fake, asserção executável e modelo ER |
+| Prática | 60 | Implementar `ProdutoService` e testar todas as fronteiras com `FakeProdutoRepository` |
+| Entrega | 30 | Comprovar preservação de estado após recusa, contador de chamadas e diagrama ER |
 
 ---
 
-## 1. Modelagem Relacional (`database/002-produtos.sql`) Dissecada (`A16.01`)
-
-Antes de escrever C#, observe o diagrama e o script completo [database/002-produtos.sql](database/002-produtos.sql):
+## 1. Modelagem Relacional (`002-produtos-estoque.sql`) Dissecada (`A16.01`)
 
 ```mermaid
 erDiagram
-    USUARIO ||--o{ MOVIMENTO_ESTOQUE : registra
-    PRODUTO ||--o{ MOVIMENTO_ESTOQUE : possui
+    USUARIO ||--o{ MOVIMENTO_ESTOQUE : "registra"
+    PRODUTO ||--o{ MOVIMENTO_ESTOQUE : "possui"
     USUARIO {
-        integer id PK
+        int id PK
         varchar username UK
     }
     PRODUTO {
-        integer id PK
+        int id PK
         varchar codigo UK
-        numeric preco
-        integer estoque
+        varchar nome
+        decimal preco
+        int estoque
         boolean ativo
     }
     MOVIMENTO_ESTOQUE {
         bigint id PK
-        integer produto_id FK
-        integer usuario_id FK
-        integer quantidade
+        int produto_id FK
+        int usuario_id FK
+        int quantidade
         varchar motivo
-        timestamptz criado_em
+        datetime criado_em
     }
 ```
 
+Importe [database/002-produtos-estoque.sql](database/002-produtos-estoque.sql) no phpMyAdmin (ou execute o bloco abaixo na aba **SQL** **uma única vez**):
+
 ```sql
-BEGIN;
+USE marketflow_db;
 
 CREATE TABLE produto (
-    id      integer       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    codigo  varchar(30)   NOT NULL UNIQUE CHECK (length(trim(codigo)) > 0),
-    nome    varchar(120)  NOT NULL CHECK (length(trim(nome)) >= 2),
-    preco   numeric(10,2) NOT NULL CHECK (preco > 0),
-    estoque integer       NOT NULL DEFAULT 0 CHECK (estoque >= 0),
-    ativo   boolean       NOT NULL DEFAULT true
-);
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    codigo VARCHAR(30) NOT NULL UNIQUE CHECK (CHAR_LENGTH(TRIM(codigo)) >= 1),
+    nome VARCHAR(120) NOT NULL CHECK (CHAR_LENGTH(TRIM(nome)) >= 2),
+    preco DECIMAL(10,2) NOT NULL CHECK (preco > 0),
+    estoque INT NOT NULL DEFAULT 0 CHECK (estoque >= 0),
+    ativo BOOLEAN NOT NULL DEFAULT TRUE CHECK (ativo IN (0, 1))
+) ENGINE=InnoDB;
 
 CREATE TABLE movimento_estoque (
-    id         bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    produto_id integer     NOT NULL REFERENCES produto(id),
-    usuario_id integer     NOT NULL REFERENCES usuario(id),
-    quantidade integer     NOT NULL CHECK (quantidade <> 0),
-    motivo     varchar(20) NOT NULL CHECK (motivo IN ('Reposicao', 'Venda')),
-    criado_em  timestamptz NOT NULL DEFAULT now()
-);
-
-COMMIT;
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    produto_id INT NOT NULL,
+    usuario_id INT NOT NULL,
+    quantidade INT NOT NULL,
+    motivo VARCHAR(20) NOT NULL,
+    criado_em DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
+    CHECK ((motivo = 'Reposicao' AND quantidade > 0) OR (motivo = 'Venda' AND quantidade < 0)),
+    FOREIGN KEY (produto_id) REFERENCES produto(id),
+    FOREIGN KEY (usuario_id) REFERENCES usuario(id)
+) ENGINE=InnoDB;
 ```
 
-### Os 4 Motivos de Engenharia Dessa Modelagem
-1. **Saldo (`produto.estoque`) vs Histórico (`movimento_estoque`):** o saldo responde rápido *"quantos temos agora?"*; o histórico registra *quem*, *quando*, *quanto* (`+` entrada ou `-` saída) e *por quê* (`Reposicao` ou `Venda`).
-2. **Todo produto nasce com `estoque = 0` (`DEFAULT 0`):** nunca deixamos digitar estoque inicial solto no cadastro, para que toda entrada física gere um movimento de auditoria (Aula 19).
-3. **Exclusão lógica (`ativo boolean DEFAULT true`):** nunca apagamos produtos com `DELETE`, preservando chaves estrangeiras (`FK`) das vendas históricas.
-4. **Código textual e `numeric(10,2)` (`A16.02`):** `"000123"` preserva zeros à esquerda; `numeric(10,2)` permite exatamente 8 dígitos inteiros + 2 decimais (máximo exato **`99.999.999,99`**).
+### Os 4 Motivos de Engenharia dessa Modelagem
+1. **Saldo (`produto.estoque`) vs Histórico (`movimento_estoque`):** o saldo responde rápido *"quantas unidades temos agora?"*; o histórico audita *quem*, *quando* (`UTC_TIMESTAMP(6)`), *quanto* (`+` entrada ou `-` saída) e *por quê* (`Reposicao` ou `Venda`).
+2. **Todo produto nasce com `estoque = 0` (`DEFAULT 0`):** não deixamos digitar estoque solto no cadastro, para que toda entrada física passe por uma reposição auditada (Aula 19).
+3. **Exclusão lógica (`ativo = 0`):** nunca apagamos produtos com `DELETE`, preservando a integridade das vendas históricas (Aula 21).
+4. **Código textual e `DECIMAL(10,2)` (`A16.02`):** `VARCHAR(30)` preserva zeros à esquerda (`"000123"`); `DECIMAL(10,2)` comporta exatamente 8 dígitos inteiros + 2 decimais (máximo exato **`99.999.999,99`**).
+
+Confira no phpMyAdmin: `SELECT id, codigo, nome, preco, estoque, ativo FROM produto;` (deve devolver 0 linhas).
 
 ---
 
-## 2. Técnicas de Validação em C# Que Vamos Aplicar
+## 2. POO na Prática: Por Que `Produto` É Uma Entidade Rica e Não Um "Saco de Dados"? (`A16.02`–`A16.03`)
 
-- **Padrão relacional (`is < 2 or > 120`):** forma legível de escrever `nome.Length < 2 || nome.Length > 120`.
-- **Recusar 3 casas decimais sem arredondar silenciosamente:**
-  ```csharp
-  if (decimal.Round(preco, 2) != preco) // 25.90m == 25.90m (OK) | 1.999m != 2.00m (RECUSA!)
-  ```
-- **Repositório Fake em memória (`Task.CompletedTask`):** graças à interface `IProdutoRepository`, testamos todas as regras de `ProdutoService` **sem internet e sem SQL**, contando em `fake.Chamadas` quantas vezes o serviço deixou a chamada chegar ao repositório!
+Em vez de espalhar `if`s soltos por telas e serviços, **a própria classe `Produto` protege suas invariantes**:
+- Herda `Id` e `EhNovo` de **`EntidadeBase`**.
+- Todas as propriedades têm **`private set`**: ninguém fora de `Produto` consegue fazer `produto.Preco = -50m;` nem `produto.Estoque = -10;`!
+- O método `AtualizarCadastro(codigo, nome, preco)` **valida os três campos antes de atribuir qualquer propriedade**: se o nome for válido mas o preço tiver 3 casas decimais (`1.999m`, detectado por `decimal.Round(preco, 2) != preco`), uma `ArgumentException` é lançada e **o produto mantém intactos o código, o nome e o preço anteriores**!
 
 ---
 
-## 3. Código Completo e Compilável desta Etapa (4 Arquivos + Testes)
-
-### Passo 1 — Aplicar o Script `002-produtos.sql`
-No SQL Editor do Neon (ou phpMyAdmin usando [database/mysql/002-produtos.sql](database/mysql/002-produtos.sql)), execute `002-produtos.sql` **uma única vez** e confira com `SELECT codigo, nome, preco, estoque, ativo FROM produto;` (deve retornar 0 linhas).
+## 3. Código Completo e Compilável desta Etapa (4 Arquivos + Testes com Fake)
 
 ### Arquivo 1: `Models/Produto.cs`
 
 ```csharp
-namespace SupermercadoApp.Models;
+namespace MarketFlowApp.Models;
 
-public sealed record Produto(
-    int Id,
-    string Codigo,
-    string Nome,
-    decimal Preco,
-    int Estoque,
-    bool Ativo);
+public sealed class Produto : EntidadeBase
+{
+    public const decimal PrecoMaximo = 99_999_999.99m;
+
+    public Produto(int id, string codigo, string nome, decimal preco, int estoque = 0, bool ativo = true)
+        : base(id)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(estoque);
+        AtualizarCadastro(codigo, nome, preco);
+        Estoque = estoque;
+        Ativo = ativo;
+    }
+
+    public string Codigo { get; private set; } = string.Empty;
+    public string Nome { get; private set; } = string.Empty;
+    public decimal Preco { get; private set; }
+    public int Estoque { get; private set; }
+    public bool Ativo { get; private set; }
+
+    public void AtualizarCadastro(string codigo, string nome, decimal preco)
+    {
+        codigo = codigo.Trim();
+        nome = nome.Trim();
+        if (codigo.Length is < 1 or > 30)
+            throw new ArgumentException("Informe um código de 1 a 30 caracteres.");
+        if (nome.Length is < 2 or > 120)
+            throw new ArgumentException("Informe um nome de 2 a 120 caracteres.");
+        if (preco <= 0 || preco > PrecoMaximo || decimal.Round(preco, 2) != preco)
+            throw new ArgumentException("Informe um preço positivo com até duas casas decimais.");
+        Codigo = codigo;
+        Nome = nome;
+        Preco = preco;
+    }
+
+    public void Ativar() => Ativo = true;
+
+    public void Inativar() => Ativo = false;
+
+    public void GarantirDisponibilidade(int quantidade)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantidade);
+        if (!Ativo || quantidade > Estoque)
+            throw new InvalidOperationException($"Produto {Codigo} inativo ou com estoque insuficiente.");
+    }
+
+    public void ReporEstoque(int quantidade)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantidade);
+        if (!Ativo || quantidade > int.MaxValue - Estoque)
+            throw new InvalidOperationException("O produto está inativo ou a reposição ultrapassa o limite de estoque.");
+        Estoque += quantidade;
+    }
+
+    public void BaixarEstoque(int quantidade)
+    {
+        GarantirDisponibilidade(quantidade);
+        Estoque -= quantidade;
+    }
+}
 ```
 
-### Arquivo 2: `Repositories/IProdutoRepository.cs` (Contrato Inicial)
+### Arquivo 2: `Models/MovimentoEstoque.cs`
 
 ```csharp
-namespace SupermercadoApp.Repositories;
+namespace MarketFlowApp.Models;
+
+public sealed class MovimentoEstoque
+{
+    public MovimentoEstoque(int produtoId, int usuarioId, int quantidade, string motivo)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(produtoId);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(usuarioId);
+        if (!(motivo == "Reposicao" && quantidade > 0 || motivo == "Venda" && quantidade < 0))
+            throw new ArgumentException("A quantidade deve ser positiva na reposição e negativa na venda.");
+        ProdutoId = produtoId;
+        UsuarioId = usuarioId;
+        Quantidade = quantidade;
+        Motivo = motivo;
+    }
+
+    public int ProdutoId { get; private set; }
+    public int UsuarioId { get; private set; }
+    public int Quantidade { get; private set; }
+    public string Motivo { get; private set; }
+}
+```
+
+### Arquivo 3: `Repositories/IProdutoRepository.cs` (Contrato Inicial da Aula 16)
+
+```csharp
+using MarketFlowApp.Models;
+
+namespace MarketFlowApp.Repositories;
 
 public interface IProdutoRepository
 {
-    Task SalvarAsync(int id, string codigo, string nome, decimal preco);
+    Task SalvarAsync(Produto produto);
 }
 ```
 
-### Arquivo 3: `Services/ProdutoService.cs` (Regras de Negócio e Autorização)
+### Arquivo 4: `Services/ProdutoService.cs` (Versão Inicial — Evoluirá nas Aulas 17–19)
 
 ```csharp
-using SupermercadoApp.Models;
-using SupermercadoApp.Repositories;
+using MarketFlowApp.Models;
+using MarketFlowApp.Models.Dtos;
+using MarketFlowApp.Repositories;
 
-namespace SupermercadoApp.Services;
+namespace MarketFlowApp.Services;
 
-public sealed class ProdutoService(IProdutoRepository produtos)
+public sealed class ProdutoService
 {
-    public Task SalvarAsync(Sessao sessao, int id, string codigo, string nome, decimal preco)
+    private readonly IProdutoRepository _produtos;
+
+    public ProdutoService(IProdutoRepository produtos) => _produtos = produtos;
+
+    public Task SalvarAsync(SessaoUsuario sessao, int id, string codigo, string nome, decimal preco)
     {
-        // 1. Autorização SEMPRE primeiro!
-        Permissoes.ExigirAdministrador(sessao);
-
-        // 2. Normalização de espaços nas bordas:
-        codigo = codigo.Trim();
-        nome = nome.Trim();
-
-        // 3. Validação de ID e tamanhos (id == 0 significa inclusão de novo produto):
-        if (id < 0 || codigo.Length is < 1 or > 30 || nome.Length is < 2 or > 120)
-            throw new ArgumentException("Informe código (1 a 30) e nome (2 a 120 caracteres).");
-
-        // 4. Validação monetária exata (sem arredondar 1,999m silenciosamente!):
-        if (preco <= 0 || preco > 99999999.99m || decimal.Round(preco, 2) != preco)
-            throw new ArgumentException("Preço deve ser positivo, com até duas casas decimais.");
-
-        // 5. Só chega ao repositório se passou por TODAS as barreiras acima!
-        return produtos.SalvarAsync(id, codigo, nome, preco);
+        AutorizacaoService.ExigirAdministrador(sessao);
+        return _produtos.SalvarAsync(new Produto(id, codigo, nome, preco));
     }
 }
 ```
 
-### Arquivo 4 (Temporário para Teste — `A16.04`): `ProdutoEmMemoriaRepository.cs`
+---
+
+## 4. Laboratório de Fronteiras com Fake em Memória (`A16.04`)
+
+Graças à interface `IProdutoRepository`, podemos testar todas as validações de `Produto` e `ProdutoService` **sem conectar ao MySQL** usando um dublê **Fake** (`Task.CompletedTask`). Crie um **Aplicativo de Console** de exercício fora da pasta `src/MarketFlowApp`, com `TargetFramework` igual a `net8.0-windows`. Em **Dependências → Adicionar Referência de Projeto**, referencie o `MarketFlowApp` da Aula 16. Substitua o `Program.cs` desse console pelo bloco abaixo e execute o console. Mantenha o exercício fora da solução principal ou retire-o da solução após registrar o resultado. A partir da Aula 17, o contrato ganha novos métodos e este Fake parcial serve apenas para a versão da Aula 16.
 
 ```csharp
-using SupermercadoApp.Repositories;
+using MarketFlowApp.Models;
+using MarketFlowApp.Models.Dtos;
+using MarketFlowApp.Repositories;
+using MarketFlowApp.Services;
 
-namespace SupermercadoApp.Repositories;
+var fake = new ProdutoEmMemoriaTeste();
+var servico = new ProdutoService(fake);
+var admin = new SessaoUsuario(1, "admin", PerfilUsuario.Administrador);
+var caixa = new SessaoUsuario(2, "caixa", PerfilUsuario.Caixa);
 
-public sealed class ProdutoEmMemoriaRepository : IProdutoRepository
+// 1. Caso VÁLIDO com espaços externos -> normaliza e chama o Fake (Chamadas = 1):
+await servico.SalvarAsync(admin, 0, " 000123 ", " Arroz ", 25.90m);
+if (fake.Chamadas != 1 || fake.UltimoProduto?.Codigo != "000123" || fake.UltimoProduto.Nome != "Arroz")
+    throw new Exception("Falha no caso válido / Trim!");
+
+// 2. Prova de preservação de estado em edição parcial inválida:
+var prod = new Produto(1, "A", "Arroz", 2m);
+try { prod.AtualizarCadastro("B", "Feijão", 1.999m); throw new Exception("Deveria falhar!"); }
+catch (ArgumentException) { /* Esperado! */ }
+if (prod.Codigo != "A" || prod.Nome != "Arroz" || prod.Preco != 2m)
+    throw new Exception("Estado do produto foi corrompido após exceção!");
+
+// 3. Casos de FRONTEIRA INVÁLIDOS -> NENHUM pode incrementar fake.Chamadas!
+async Task ExigirErroAsync<TEx>(Func<Task> acao, string caso) where TEx : Exception
+{
+    try { await acao(); throw new Exception($"Deveria recusar: {caso}"); }
+    catch (TEx) { Console.WriteLine($"[OK] Recusou: {caso}"); }
+}
+
+await ExigirErroAsync<ArgumentException>(() => servico.SalvarAsync(admin, 0, "000123", "Arroz", 0m), "preço 0");
+await ExigirErroAsync<ArgumentException>(() => servico.SalvarAsync(admin, 0, "000123", "Arroz", 1.999m), "3 casas decimais");
+await ExigirErroAsync<ArgumentException>(() => servico.SalvarAsync(admin, 0, "000123", "Arroz", 100_000_000m), "acima do máximo");
+await ExigirErroAsync<ArgumentOutOfRangeException>(() => servico.SalvarAsync(admin, -1, "000123", "Arroz", 10m), "ID negativo");
+await ExigirErroAsync<ArgumentException>(() => servico.SalvarAsync(admin, 0, "", "Arroz", 10m), "código vazio");
+await ExigirErroAsync<ArgumentException>(() => servico.SalvarAsync(admin, 0, new string('1', 31), "Arroz", 10m), "código 31 chars");
+await ExigirErroAsync<ArgumentException>(() => servico.SalvarAsync(admin, 0, "1", "A", 10m), "nome 1 char");
+await ExigirErroAsync<ArgumentException>(() => servico.SalvarAsync(admin, 0, "1", new string('A', 121), 10m), "nome 121 chars");
+await ExigirErroAsync<UnauthorizedAccessException>(() => servico.SalvarAsync(caixa, 0, "000123", "Arroz", 10m), "sessão Caixa");
+
+// 4. Limites máximos e mínimos válidos:
+await servico.SalvarAsync(admin, 0, new string('1', 30), new string('A', 120), Produto.PrecoMaximo);
+await servico.SalvarAsync(admin, 0, "1", "AB", 0.01m);
+
+if (fake.Chamadas != 3)
+    throw new Exception($"Esperava 3 chamadas válidas, mas ocorreram {fake.Chamadas}!");
+Console.WriteLine("Todas as fronteiras de Produto e ProdutoService passaram!");
+
+sealed class ProdutoEmMemoriaTeste : IProdutoRepository
 {
     public int Chamadas { get; private set; }
-    public string UltimoCodigo { get; private set; } = "";
-    public string UltimoNome { get; private set; } = "";
-    public decimal UltimoPreco { get; private set; }
+    public Produto? UltimoProduto { get; private set; }
 
-    public Task SalvarAsync(int id, string codigo, string nome, decimal preco)
+    public Task SalvarAsync(Produto produto)
     {
         Chamadas++;
-        UltimoCodigo = codigo;
-        UltimoNome = nome;
-        UltimoPreco = preco;
-        return Task.CompletedTask; // Tarefa assíncrona já concluída em memória!
+        UltimoProduto = produto;
+        return Task.CompletedTask;
     }
 }
 ```
 
-### Exemplo Prático Completo — Executando Todas as Fronteiras + Primeira Asserção (`A16.02`–`A16.04`)
+---
 
-Você pode rodar este método de verificação em um botão temporário no `FormAdministrador` (ou em um projeto console de teste) para comprovar **todas** as fronteiras sem tocar no banco:
+## 5. Erros Comuns (❌ Errado vs ✅ Certo)
 
-```csharp
-async Task VerificarRegrasProdutosAsync()
-{
-    var fake = new ProdutoEmMemoriaRepository();
-    var servico = new ProdutoService(fake);
-    var admin = new Sessao(1, "admin", Perfil.Administrador);
-    var caixa = new Sessao(2, "caixa", Perfil.Caixa);
+| Erro / Sintoma | Causa provável | Como resolver |
+| --- | --- | --- |
+| **Alterou `Nome` antes de validar `Preco` em `AtualizarCadastro`** | Se `Preco` falhar com exceção, o objeto fica meio-alterado! | Valide **todos** os parâmetros primeiro e só atribua `Codigo`, `Nome` e `Preco` nas últimas linhas. |
+| **Preço `1.999m` foi arredondado silenciosamente para `2.00m`** | Usou `Math.Round` para corrigir o valor em vez de rejeitar. | Use `decimal.Round(preco, 2) != preco` e lance `ArgumentException`. |
 
-    // 1. Caso VÁLIDO com espaços externos -> deve chamar fake (Chamadas vai para 1):
-    await servico.SalvarAsync(admin, 0, " 000123 ", " Arroz ", 25.90m);
-    if (fake.Chamadas != 1 || fake.UltimoCodigo != "000123" || fake.UltimoNome != "Arroz")
-        throw new Exception("Falha no caso válido / Trim!");
+Registre todas as evidências da [Aula 16 no Caderno de Atividades](ATIVIDADES-POR-CONCEITO.md#aula-16) no [Caderno de Evidências](CADERNO-DE-EVIDENCIAS.md).
 
-    // 2. Casos de FRONTEIRA INVÁLIDOS -> nenhum pode incrementar fake.Chamadas!
-    async Task ExigirErro<TEx>(Func<Task> acao, string caso) where TEx : Exception
-    {
-        try { await acao(); throw new Exception($"Deveria recusar: {caso}"); }
-        catch (TEx) { /* Recusado corretamente! */ }
-    }
-
-    await ExigirErro<ArgumentException>(() => servico.SalvarAsync(admin, 0, "000123", "Arroz", 0m), "preço 0");
-    await ExigirErro<ArgumentException>(() => servico.SalvarAsync(admin, 0, "000123", "Arroz", 1.999m), "3 casas decimais");
-    await ExigirErro<ArgumentException>(() => servico.SalvarAsync(admin, 0, "000123", "Arroz", 100000000m), "acima do máximo");
-    await ExigirErro<ArgumentException>(() => servico.SalvarAsync(admin, -1, "000123", "Arroz", 10m), "ID negativo");
-    await ExigirErro<ArgumentException>(() => servico.SalvarAsync(admin, 0, "", "Arroz", 10m), "código vazio");
-    await ExigirErro<ArgumentException>(() => servico.SalvarAsync(admin, 0, "000123", "A", 10m), "nome com 1 letra");
-    await ExigirErro<UnauthorizedAccessException>(() => servico.SalvarAsync(caixa, 0, "000123", "Arroz", 10m), "sessão de Caixa");
-
-    // 3. Caso limite máximo válido (0,01 e 99.999.999,99):
-    await servico.SalvarAsync(admin, 0, new string('1', 30), new string('A', 120), 99999999.99m);
-    await servico.SalvarAsync(admin, 0, "1", "AB", 0.01m);
-
-    if (fake.Chamadas != 3)
-        throw new Exception($"Esperava exatamente 3 chamadas válidas, mas ocorreram {fake.Chamadas}!");
-
-    MessageBox.Show("Todas as verificações de fronteira passaram! Chamadas válidas no Fake: 3.");
-}
-```
-
-> [!WARNING]
-> **Limpeza antes da Aula 17:** após registrar as evidências, **remova `ProdutoEmMemoriaRepository.cs`** do projeto `SupermercadoApp` (guarde fora da pasta para reutilizar na Aula 25), pois na Aula 17 adicionaremos `ListarAsync` em `IProdutoRepository` — deixar o Fake antigo dentro do projeto causaria erro `CS0535`!
-
-[Anterior: Aula 15](15-Sessao-e-Perfis.md) · [Próxima: Aula 17 — Consulta de produtos](17-Consulta-de-Produtos.md) · [Índice](README.md)
-
-## Atividades por conceito
-
-Realize as atividades da [aula 16 no caderno complementar](ATIVIDADES-POR-CONCEITO.md#aula-16). Cada conceito tem enunciado e critério de aceite. Reúna as evidências em uma entrega por aula, usando os IDs no [caderno de evidências](CADERNO-DE-EVIDENCIAS.md). Essas tarefas integram a prática e a verificação já previstas no encontro.
+[Anterior: Aula 15 — Sessão e perfis](15-Sessao-e-Perfis.md) · [Próxima: Aula 17 — Consulta de produtos](17-Consulta-de-Produtos.md) · [Índice](README.md)

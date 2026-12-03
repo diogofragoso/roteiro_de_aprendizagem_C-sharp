@@ -1,6 +1,6 @@
 # Caderno de Evidências (Aulas 01 a 25)
 
-Copie o modelo abaixo para cada aula da trilha unificada, da **Aula 01** até a **Aula 25**. Não inclua senhas, credenciais do Neon/XAMPP ou dados reais de clientes. Capturas de tela devem ocultar sempre o painel de conexão e hashes completos.
+Copie o modelo abaixo para cada aula da trilha unificada, da **Aula 01** até a **Aula 25**. Não inclua senhas, credenciais do MySQL/XAMPP ou dados reais de clientes. Capturas de tela devem ocultar sempre o painel de conexão e hashes completos.
 
 ## Aula NN — título
 
@@ -27,7 +27,7 @@ Preencha uma linha para cada ID do [caderno de atividades](ATIVIDADES-POR-CONCEI
 - Apoio utilizado: sozinho, colega ou professor; o que consegui explicar sem consultar?
 - Quando aplicável: estado dos dados antes e depois da recusa e do caso válido.
 - Para atividades conceituais: justificativa e contraexemplo no lugar de execução.
-- Para integração com banco: ambiente didático identificado sem segredos; separar execução real, simulação e previsão.
+- Na integração com banco, informe a versão local e a porta sem credenciais. Descreva os cenários executados de fato, os simulados e os previstos.
 - Devolutiva do professor por ID: atingiu / parcial / pendente; ação de recuperação.
 
 "Pendente" não equivale a "passou". Remova senhas, valores de conexão e hashes completos das evidências. Em dupla, identifique a contribuição e a explicação de cada integrante.

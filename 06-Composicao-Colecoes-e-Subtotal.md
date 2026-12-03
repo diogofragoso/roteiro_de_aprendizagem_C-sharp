@@ -295,7 +295,7 @@ flowchart LR
 
 > [!WARNING]
 > **Por que `List<ItemDeCompra>` na memória RAM não substitui um banco de dados?**
-> A memória RAM é **volátil**: assim que a janela do programa fecha (ou acaba a energia), todos os objetos `Produto` e `ItemDeCompra` desaparecem! A partir da Aula 12, gravaremos esses dados de forma permanente em **PostgreSQL (Neon)** ou **MySQL (XAMPP)**.
+> A memória RAM é **volátil**: assim que a janela do programa fecha (ou acaba a energia), todos os objetos `Produto` e `ItemDeCompra` desaparecem! A partir da Aula 12, gravaremos esses dados de forma permanente em **MySQL/MariaDB pelo XAMPP**.
 
 ---
 
@@ -320,6 +320,8 @@ No projeto **`Aula06Composicao`**, demonstre e entregue:
 | **Misturar cálculo e tela** | Colocar `Console.WriteLine(total)` dentro de `SomarItens`. | Devolva `return total;` e imprima somente no `Program.cs`. |
 
 [Anterior: Aula 05](05-Construtores-Encapsulamento-e-Excecoes.md) · [Próxima: Aula 07 — Namespaces, interfaces, herança e polimorfismo](07-Namespaces-Interfaces-Heranca-e-Polimorfismo.md) · [Índice](README.md)
+
+No MarketFlow, [ItemCarrinho](src/MarketFlowApp/Models/ItemCarrinho.cs) também recebe um `Produto` no construtor. Copia o código, o nome e o preço para a linha do carrinho. [Carrinho](src/MarketFlowApp/Models/Carrinho.cs) usa composição para guardar as linhas em uma lista privada, tema retomado na Aula 20.
 
 ## Atividades por conceito
 

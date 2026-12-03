@@ -1,206 +1,201 @@
-# Aula 18 — CRUD de Produtos Completo (Create, Update e Delete Lógico) + Concorrência `23505`
+# Aula 18 — CRUD Completo de Produtos (Create, Update e Delete Lógico) e Concorrência `1062`
 
-**Duração:** 3h30. **Pré-requisito:** [Aula 17](17-Consulta-de-Produtos.md). **Entrega:** `FormProdutos` realizando as 4 operações do **CRUD** de produtos (**C**reate, **R**ead, **U**pdate via `DataBoundItem` e **D**elete lógico com confirmação `YesNo`), tratando códigos duplicados (`23505`) e preservando os campos digitados em caso de erro (`A18.01`–`A18.06`).
+**Duração:** 3h30. **Pré-requisito:** [Aula 17](17-Consulta-de-Produtos.md). **Entrega:** `FormProdutos` completando **C**reate, **R**ead, **U**pdate (por `DataBoundItem`) e **D**elete lógico (`ativo = 0`) com confirmação `YesNo`, tratamento do erro `1062` (código duplicado no MySQL) e preservação dos campos digitados quando ocorre erro (`A18.01`–`A18.06`).
 
 | Bloco | Minutos | Atividade |
 | --- | ---: | --- |
-| Retomada | 15 | Consultar os produtos existentes na grade da Aula 17 |
-| Explicação | 30 | `INSERT` vs `UPDATE`, `DataBoundItem`, `NumericUpDown`, `23505` e exclusão lógica |
-| Construção | 60 | Implementar `InativarAsync`, tratar `23505` em `Ui.cs` e montar campos do `FormProdutos` |
+| Retomada | 15 | Consultar os produtos existentes na `dgvProdutos` da Aula 17 |
+| Explicação | 30 | `INSERT` vs `UPDATE`, `DataBoundItem`, `UseAffectedRows = false`, erro `1062` e exclusão lógica |
+| Construção | 60 | Implementar `InativarAsync` no repositório/serviço e arrastar os controles CRUD no Designer |
 | Intervalo | 15 | Pausa |
-| Prática | 60 | Implementar Novo, Editar, Salvar e Inativar com confirmação `YesNo` e `Enabled` |
-| Entrega | 30 | Demonstrar a sequência completa (`A18.01`–`A18.06`) e registrar evidências |
+| Prática | 60 | Programar Novo, Editar, Salvar e Inativar com confirmação e preservação de campos |
+| Entrega | 30 | Demonstrar todos os cenários (`A18.01`–`A18.06`) e conferir no phpMyAdmin |
 
 ---
 
 ## 1. As 5 Decisões Profissionais de um CRUD Real
 
-1. **Um único formulário para Incluir e Editar (`private int produtoId;`):**
-   - **`produtoId == 0`** → **Create (`INSERT`)**: o banco gera o `id`, inicia `estoque = 0` e `ativo = true`.
-   - **`produtoId > 0`** → **Update (`UPDATE ... WHERE id=@id AND ativo`)**: mantém identidade e saldo intactos.
-   - O botão **Novo** zera `produtoId = 0;` para evitar sobrescrever o produto anterior!
-2. **Seleção segura via `SelectedRows[0].DataBoundItem` (`A18.02`):** devolve o objeto `Produto` original daquela linha (nunca use índice de célula nem `CurrentRow`, que pode sobrar selecionado após `ClearSelection()`).
-3. **Checagem `ExecuteNonQueryAsync() != 1` (`A18.03`):** impede o sistema de anunciar sucesso se o produto tiver sido inativado segundos antes por outra janela!
-4. **Por que `SELECT` prévio não impede código duplicado (`A18.04`)?** Dois administradores clicando no mesmo milissegundo passariam pelo `SELECT`. A juíza definitiva é a constraint **`UNIQUE`** do PostgreSQL, que lança `PostgresException` com código **`23505`** (`PostgresErrorCodes.UniqueViolation`).
-5. **Exclusão Lógica (`ativo = false`) vs `DELETE` (`A18.05`):** preserva a integridade histórica de vendas antigas (Aula 21) e mantém o código reservado.
+1. **Um único formulário para Incluir e Editar (`private int _idEdicao;`):**
+   - `_idEdicao == 0` → `produto.EhNovo` é `true` → executa **`INSERT`** (`estoque = 0`, `ativo = 1`).
+   - `_idEdicao > 0` → `produto.EhNovo` é `false` → executa **`UPDATE ... WHERE id = @id AND ativo = 1`** mantendo ID e saldo intactos.
+   - O botão **Novo** zera `_idEdicao = 0;` e muda `lblEdicao.Text = "Novo produto";` para impedir sobrescrever o produto anterior!
+2. **Seleção segura via `DataBoundItem` (`A18.02`):** `dgvProdutos.CurrentRow?.DataBoundItem as Produto` devolve diretamente a instância `Produto` da linha selecionada (sem depender de índices frágeis de coluna!).
+3. **Por que `UseAffectedRows = false` na conexão (Aula 13)? (`A18.03`)**
+   No MySQL, ao salvar um produto editado **sem alterar nenhum texto**, `affected_rows` padrão devolveria `0`, confundindo com "produto inexistente". Com `UseAffectedRows = false`, o MySQL devolve o número de **linhas encontradas (`matched rows`)**: `1` se o produto ativo existe, `0` se foi inativado por outra janela!
+4. **Concorrência de código duplicado — Erro MySQL `1062` (`A18.04`):**
+   Fazer um `SELECT` antes do `INSERT` **não** impede dois administradores clicando ao mesmo tempo. Quem decide atomicamente é a restrição `UNIQUE` no MySQL, lançando `MySqlException` com **`Number == 1062`**, já traduzida pelo nosso `ExecutorSeguroUi.cs`!
+5. **Exclusão lógica (`ativo = 0`) vs `DELETE` (`A18.05`):** preserva a integridade das vendas históricas e mantém o código reservado.
 
 ---
 
-## 2. Código Completo e Compilável desta Etapa (4 Arquivos)
+## 2. Evoluindo Contrato, Repositório e Serviço (`A18.05`)
 
-### Passo 1 — Adicionar `InativarAsync` em `IProdutoRepository`, `ProdutoRepository` e `ProdutoService`
-
+### Em `Repositories/IProdutoRepository.cs` (acrescente o método):
 ```csharp
-// Em Repositories/IProdutoRepository.cs:
 Task InativarAsync(int id);
+```
 
-// Em Repositories/ProdutoRepository.cs:
+### Em `Repositories/ProdutoRepository.cs` (acrescente o método):
+```csharp
 public async Task InativarAsync(int id)
 {
-    await using var cmd = banco.CreateCommand("UPDATE produto SET ativo=false WHERE id=@id AND ativo");
+    await using var conexao = await _banco.OpenConnectionAsync();
+    await using var cmd = conexao.CreateCommand();
+    cmd.CommandText = "UPDATE produto SET ativo = 0 WHERE id = @id AND ativo = 1";
     cmd.Parameters.AddWithValue("id", id);
     if (await cmd.ExecuteNonQueryAsync() != 1)
         throw new InvalidOperationException("Produto inexistente ou já inativo.");
 }
+```
 
-// Em Services/ProdutoService.cs:
-public Task InativarAsync(Sessao sessao, int id)
+### Em `Services/ProdutoService.cs` (acrescente o método):
+```csharp
+public Task InativarAsync(SessaoUsuario sessao, int id)
 {
-    Permissoes.ExigirAdministrador(sessao);
-    return produtos.InativarAsync(id);
+    AutorizacaoService.ExigirAdministrador(sessao);
+    ArgumentOutOfRangeException.ThrowIfNegativeOrZero(id);
+    return _produtos.InativarAsync(id);
 }
 ```
 
-### Passo 2 — Tratar Duplicidade (`23505`) em `Views/Ui.cs`
+---
 
-Adicione `using Npgsql;` no topo de **`Views/Ui.cs`** e inclua o bloco `catch (PostgresException ...)` **antes** do `catch (Exception e)` genérico *(na trilha MySQL/XAMPP, use `catch (MySqlException erro) when (erro.Number == 1062)`)!*
+## 3. Adicionando a Área CRUD em `Views/FormProdutos` pelo Designer (`Shift+F7`)
 
-```csharp
-using Npgsql;
+Abra **`Views/FormProdutos.cs`** no Designer (`Shift+F7`) e adicione **todos os 11 controles** abaixo da `dgvProdutos` (deixando espaço na parte inferior para o bloco de reposição da Aula 19):
 
-// Dentro de Ui.ExecutarAsync:
-try { await acao(); return true; }
-catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
-{
-    MessageBox.Show("Código ou usuário já cadastrado. Use outro valor.", "Duplicidade");
-}
-catch (Exception e) when (e is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
-{
-    MessageBox.Show(e.Message, "Verifique os dados");
-}
-catch (Exception e)
-{
-    System.Diagnostics.Trace.WriteLine($"Falha: {e.GetType().Name}");
-    MessageBox.Show("Não foi possível concluir. Verifique a rede e tente novamente.", "Falha de comunicação");
-}
-return false;
-```
+| Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
+| --- | --- | --- | --- |
+| `Label` | `lblEdicao` | `Text = Novo produto`; `Font = Segoe UI, 11, Bold`; `Anchor = Bottom, Left`; `TabIndex = 4` | *(nenhum)* |
+| `Label` | `lblCodigo` | `Text = Código`; `Anchor = Bottom, Left`; `TabIndex = 5` | *(nenhum)* |
+| `TextBox` | `txtCodigo` | `MaxLength = 30`; `Anchor = Bottom, Left`; `TabIndex = 6` | *(nenhum)* |
+| `Label` | `lblNome` | `Text = Nome`; `Anchor = Bottom, Left`; `TabIndex = 7` | *(nenhum)* |
+| `TextBox` | `txtNome` | `MaxLength = 120`; `Anchor = Bottom, Left`; `TabIndex = 8` | *(nenhum)* |
+| `Label` | `lblPreco` | `Text = Preço (R$)`; `Anchor = Bottom, Left`; `TabIndex = 9` | *(nenhum)* |
+| `NumericUpDown` | `numPreco` | `DecimalPlaces = 2`; `Maximum = 99999999,99`; `ThousandsSeparator = True`; `Value = 0`; `Anchor = Bottom, Left`; `TabIndex = 10` | *(nenhum)* |
+| `Button` | `btnNovo` | `Text = Novo`; `Anchor = Bottom, Left`; `TabIndex = 11` | `Click` → `btnNovo_Click` |
+| `Button` | `btnEditar` | `Text = Editar seleção`; `Anchor = Bottom, Left`; `TabIndex = 12` | `Click` → `btnEditar_Click` |
+| `Button` | `btnSalvar` | `Text = Salvar`; `Anchor = Bottom, Left`; `TabIndex = 13` | `Click` → `btnSalvar_Click` |
+| `Button` | `btnInativar` | `Text = Inativar seleção`; `Anchor = Bottom, Left`; `TabIndex = 14` | `Click` → `btnInativar_Click` |
 
-### Passo 3 — `Views/FormProdutos.cs` Completo com as 4 Operações do CRUD (`A18.01`–`A18.06`)
+---
 
-> [!TIP]
-> **Mapa dos componentes WFA da [Aula 10](10-Componentes-Windows-Forms.md) aplicados aqui:**
-> - `TextBox` (`busca`, `codigo`, `nome`), `NumericUpDown` (`preco` com `DecimalPlaces = 2`), `DataGridView` (`grade` com `DataBoundItem`), `FlowLayoutPanel` horizontal (`acoes` para os 5 botões) e `MessageBoxButtons.YesNo` para confirmação da inativação! *(Deixe o bloco de reposição de estoque para a Aula 19.)*
+## 4. Código Completo de `Views/FormProdutos.cs` (Etapa CRUD — Aula 18)
 
 ```csharp
-using SupermercadoApp.Models;
-using SupermercadoApp.Services;
+using MarketFlowApp.Models;
+using MarketFlowApp.Models.Dtos;
+using MarketFlowApp.Services;
+using MarketFlowApp.Views.Helpers;
 
-namespace SupermercadoApp.Views;
+namespace MarketFlowApp.Views;
 
-public sealed class FormProdutos : Form
+public partial class FormProdutos : FormBase
 {
-    private int produtoId; // 0 = Create (novo); > 0 = Update (edição)
+    private readonly SessaoUsuario _sessao = null!;
+    private readonly ProdutoService _produtos = null!;
+    private int _idEdicao;
 
-    public FormProdutos(Sessao sessao, ProdutoService produtos)
+    private Produto? Selecionado => dgvProdutos.CurrentRow?.DataBoundItem as Produto;
+
+    public FormProdutos()
     {
-        Permissoes.ExigirAdministrador(sessao);
+        InitializeComponent();
+        dgvProdutos.AutoGenerateColumns = false;
+    }
 
-        var p = Ui.Preparar(this, "Administração — Produtos (CRUD)", 960, 780);
-        var busca = Ui.Texto(p, "Buscar por nome ou código (até 200 resultados)");
-        var grade = Ui.Grade(p);
+    public FormProdutos(SessaoUsuario sessao, ProdutoService produtos) : this()
+    {
+        AutorizacaoService.ExigirAdministrador(sessao);
+        _sessao = sessao;
+        _produtos = produtos;
+    }
 
-        // Campos de entrada para Create / Update:
-        var codigo = Ui.Texto(p, "Código (texto, preserva zeros à esquerda)");
-        var nome = Ui.Texto(p, "Nome");
-        p.Controls.Add(Ui.Rotulo("Preço de venda"));
-        var preco = new NumericUpDown
+    private async Task AtualizarListaAsync()
+    {
+        dgvProdutos.DataSource = (await _produtos.ListarAsync(_sessao, txtBusca.Text)).ToList();
+    }
+
+    private async void FormProdutos_Shown(object? sender, EventArgs e) =>
+        await ExecutorSeguroUi.ExecutarAsync(this, AtualizarListaAsync);
+
+    private async void btnBuscar_Click(object? sender, EventArgs e) =>
+        await ExecutorSeguroUi.ExecutarAsync(this, AtualizarListaAsync);
+
+    private void LimparEdicao()
+    {
+        _idEdicao = 0;
+        lblEdicao.Text = "Novo produto";
+        txtCodigo.Clear();
+        txtNome.Clear();
+        numPreco.Value = 0;
+    }
+
+    private void btnNovo_Click(object? sender, EventArgs e)
+    {
+        LimparEdicao();
+        txtCodigo.Focus();
+    }
+
+    private void btnEditar_Click(object? sender, EventArgs e)
+    {
+        if (Selecionado is not { Ativo: true } produto)
         {
-            DecimalPlaces = 2,
-            Maximum = 99999999.99m,
-            Width = 180
-        };
-        p.Controls.Add(preco);
-
-        // Barra horizontal de ações CRUD:
-        var acoes = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
-        p.Controls.Add(acoes);
-
-        async Task Carregar() =>
-            grade.DataSource = (await produtos.ListarAsync(sessao, busca.Text)).ToList();
-
-        void Novo()
-        {
-            produtoId = 0;
-            codigo.Clear();
-            nome.Clear();
-            preco.Value = 0;
-            grade.ClearSelection();
+            MessageBox.Show(this, "Selecione um produto ativo.");
+            return;
         }
+        _idEdicao = produto.Id;
+        lblEdicao.Text = $"Editar produto {produto.Codigo}";
+        txtCodigo.Text = produto.Codigo;
+        txtNome.Text = produto.Nome;
+        numPreco.Value = produto.Preco;
+        txtCodigo.Focus();
+    }
 
-        Produto Selecionado()
+    private async void btnSalvar_Click(object? sender, EventArgs e) =>
+        await ExecutorSeguroUi.ExecutarAsync(this, async () =>
         {
-            if (grade.SelectedRows.Count == 0 || grade.SelectedRows[0].DataBoundItem is not Produto produto)
-                throw new InvalidOperationException("Selecione um produto na grade.");
-            return produto;
-        }
-
-        // R — READ:
-        Ui.Botao(acoes, "Buscar / atualizar", async (_, _) => await Ui.ExecutarAsync(Carregar));
-
-        // Resetar para modo CREATE:
-        Ui.Botao(acoes, "Novo", (_, _) => Novo());
-
-        // Preparar modo UPDATE lendo DataBoundItem:
-        Ui.Botao(acoes, "Editar selecionado", async (_, _) => await Ui.ExecutarAsync(() =>
-        {
-            var atual = Selecionado();
-            produtoId = atual.Id;
-            codigo.Text = atual.Codigo;
-            nome.Text = atual.Nome;
-            preco.Value = atual.Preco;
-            return Task.CompletedTask;
-        }));
-
-        // C / U — CREATE ou UPDATE (conforme produtoId):
-        Ui.Botao(acoes, "Salvar", async (sender, _) =>
-        {
-            var b = (Button)sender!;
-            b.Enabled = false;
-            try
-            {
-                await Ui.ExecutarAsync(async () =>
-                {
-                    await produtos.SalvarAsync(sessao, produtoId, codigo.Text, nome.Text, preco.Value);
-                    await Carregar();
-                    Novo(); // Só limpa os campos DEPOIS de gravar com sucesso!
-                });
-            }
-            finally { b.Enabled = true; }
+            await _produtos.SalvarAsync(_sessao, _idEdicao, txtCodigo.Text, txtNome.Text, numPreco.Value);
+            LimparEdicao();
+            await AtualizarListaAsync();
         });
 
-        // D — DELETE LÓGICO (inativação com confirmação):
-        Ui.Botao(acoes, "Inativar selecionado", async (_, _) => await Ui.ExecutarAsync(async () =>
+    private async void btnInativar_Click(object? sender, EventArgs e)
+    {
+        if (Selecionado is not { Ativo: true } produto)
         {
-            var atual = Selecionado();
-            if (MessageBox.Show($"Inativar '{atual.Nome}'?", "Confirmar",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-                return;
+            MessageBox.Show(this, "Selecione um produto ativo.");
+            return;
+        }
+        if (MessageBox.Show(this, $"Inativar {produto.Nome}?", "Produtos", MessageBoxButtons.YesNo) != DialogResult.Yes)
+            return;
 
-            await produtos.InativarAsync(sessao, atual.Id);
-            await Carregar();
-            Novo();
-        }));
-
-        Shown += async (_, _) => await Ui.ExecutarAsync(Carregar);
+        await ExecutorSeguroUi.ExecutarAsync(this, async () =>
+        {
+            await _produtos.InativarAsync(_sessao, produto.Id);
+            if (_idEdicao == produto.Id)
+                LimparEdicao();
+            await AtualizarListaAsync();
+        });
     }
 }
 ```
 
 ---
 
-## 3. Roteiro de Verificação Sequencial do CRUD (`A18.01`–`A18.06`)
+## 5. Roteiro de Testes Obrigatórios e Erros Comuns (`A18.01`–`A18.06`)
 
-Execute com **`F5`** e registre IDs e saldos antes/depois:
+Execute com **`F5`** como Administrador e registre os resultados:
+1. **Inclusão (`A18.01`):** cadastre `000123` / `Arroz 5 kg` / `25,90` → aparece na grade com `Estoque = 0` e `Ativo` marcado.
+2. **Edição e sem alteração (`A18.02`–`A18.03`):** selecione na grade, clique em **Editar seleção**, salve sem mudar nada (deve aceitar sem erro!) e depois altere o preço para `26,50`; clique em **Novo** e cadastre `000456` / `Feijão 1 kg` / `8,50` provando que não sobrescreveu o anterior.
+3. **Duplicidade `1062` e preservação (`A18.04` e `A18.06`):** tente cadastrar novamente o código `000123` → exibe `"Já existe um cadastro com esse código ou nome de usuário."` e **mantém os campos preenchidos** para você corrigir!
+4. **Inativação lógica (`A18.05`):** clique em **Inativar seleção**, escolha **Não** (preserva ativo); repita e escolha **Sim** (`Ativo` fica desmarcado). Feche e reabra `FormProdutos` comprovando persistência e que o código continua reservado no banco.
 
-1. **Create (`A18.01`):** cadastre `"000123"` / `"Arroz"` / `25,90` → zeros preservados, ID gerado, `Estoque = 0`, `Ativo = true`.
-2. **Update (`A18.02`):** clique em **Editar selecionado** sem selecionar nada (deve avisar); selecione Arroz, edite nome/preço e salve → manteve o **mesmo ID** e saldo `0`.
-3. **Novo + Duplicidade `23505` (`A18.03`–`A18.04`):** clique em **Novo** e tente cadastrar outro produto com `"000123"` → mensagem amigável de duplicidade, **sem apagar** os campos digitados!
-4. **Validação antes do banco (`A18.06`):** tente nome vazio ou preço `0` → recusado preservando os campos e reabilitando o botão.
-5. **Delete Lógico (`A18.05`):** clique em **Inativar**, escolha **Não** (continua `Ativo = true`); repita escolhendo **Sim** (vira `Ativo = false`). Feche e reabra `FormProdutos` comprovando persistência real no banco!
+| Erro / Sintoma | Causa provável | Como resolver |
+| --- | --- | --- |
+| **`CS0103`: `lblEdicao` não existe** | Esqueceu de criar o `Label` `lblEdicao` no Designer. | Arraste o `Label` acima dos campos e configure `(Name) = lblEdicao` no `F4`. |
+| **Salvar edição sem alterar nada acusa "Produto inexistente"** | Faltou `UseAffectedRows = false` em `ConfiguracaoBanco.cs`. | Confirme `UseAffectedRows = false` no `MySqlConnectionStringBuilder` (Aula 13). |
 
-[Anterior: Aula 17](17-Consulta-de-Produtos.md) · [Próxima: Aula 19 — Reposição de estoque](19-Reposicao-de-Estoque.md) · [Índice](README.md)
+Registre todas as evidências da [Aula 18 no Caderno de Atividades](ATIVIDADES-POR-CONCEITO.md#aula-18) no [Caderno de Evidências](CADERNO-DE-EVIDENCIAS.md).
 
-## Atividades por conceito
-
-Realize as atividades da [aula 18 no caderno complementar](ATIVIDADES-POR-CONCEITO.md#aula-18). Cada conceito tem enunciado e critério de aceite. Reúna as evidências em uma entrega por aula, usando os IDs no [caderno de evidências](CADERNO-DE-EVIDENCIAS.md). Essas tarefas integram a prática e a verificação já previstas no encontro.
+[Anterior: Aula 17 — Consulta de produtos](17-Consulta-de-Produtos.md) · [Próxima: Aula 19 — Reposição de estoque](19-Reposicao-de-Estoque.md) · [Índice](README.md)

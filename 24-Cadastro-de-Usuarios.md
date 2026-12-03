@@ -1,128 +1,154 @@
-# Aula 24 — Cadastro de Usuários, Reuso de Serviços, `ComboBox` com `Enum` e Composição Final
+# Aula 24 — Cadastro de Usuários no Designer (`ComboBox` + `Enum`), Reuso de Serviço e Composição Final
 
-**Duração:** 3h30. **Pré-requisito:** [Aula 23](23-Relatorio-de-Vendas.md) e administrador autenticado. **Entrega:** tela definitiva `FormUsuarios` integrada ao `FormAdministrador` completo e ao `Program.cs` final, reutilizando `AutenticacaoService.CriarAsync` sem duplicar hash nem SQL (`A24.01`–`A24.06`).
+**Duração:** 3h30. **Pré-requisito:** [Aula 23](23-Relatorio-de-Vendas.md). **Entrega:** tela definitiva `FormUsuarios` montada no **Designer do Visual Studio 2022** com `ComboBox` fechado (`DropDownList`) vinculado a `PerfilUsuario`, reutilizando `AutenticacaoService.CriarAsync` sem duplicar hash nem SQL, integrada ao `FormMenuAdmin` e `Program.cs` finais (`A24.01`–`A24.06`).
 
 | Bloco | Minutos | Atividade |
 | --- | ---: | --- |
-| Retomada | 15 | Revisar `AutenticacaoService.CriarAsync` criado na Aula 14 |
-| Explicação | 30 | Reuso da camada de serviço, `ComboBox` fechado (`DropDownList`) com `Enum` e limites |
-| Construção | 60 | Construir `FormUsuarios.cs`, finalizar `FormAdministrador.cs` e `Program.cs` |
+| Retomada | 15 | Revisar `AutenticacaoService.CriarAsync` construído na Aula 14 |
+| Explicação | 30 | Reuso da camada de serviço, `ComboBox` com `Enum` e defesa em profundidade |
+| Construção | 60 | Montar `FormUsuarios` no Designer, finalizar `FormMenuAdmin.cs` e `Program.cs` |
 | Intervalo | 15 | Pausa |
-| Prática | 60 | Cadastrar novas contas, testar fronteiras de username/senha/espaços e fazer login real |
-| Entrega | 30 | Demonstrar criação, normalização, duplicidade e bloqueio de `Caixa` (`A24.01`–`A24.06`) |
+| Prática | 60 | Cadastrar contas `Caixa` e `Administrador`, testar limites de tamanho e duplicidade `1062` |
+| Entrega | 30 | Demonstrar login da conta criada, bloqueio de `Caixa` e limites de escopo (`A24.01`–`A24.06`) |
 
 ---
 
-## 1. O Poder da Arquitetura + `ComboBox` Vinculado a `Enum` (`A24.01` e `A24.04`)
+## 1. O Poder da Arquitetura em Camadas + `ComboBox` Vinculado a `Enum` (`A24.01` e `A24.04`)
 
-Repare como `FormUsuarios` tem menos de 30 linhas! Toda a lógica pesada (permissão de admin, normalização do login, política de 12–128 chars sem `Trim()`, validação de enum e **Hash + Salt** com `PasswordHasher`) já mora em `AutenticacaoService.CriarAsync` (Aula 14).
+Repare como **`FormUsuarios.cs` tem apenas 36 linhas!** Toda a lógica crítica — exigir administrador, normalizar `username`, validar 12 a 128 caracteres sem `Trim()`, verificar `Enum.IsDefined`, gerar **Hash + Salt** com `PasswordHasher<string>` e executar `INSERT` parametrizado — já foi construída e testada na Aula 14 dentro de `AutenticacaoService.CriarAsync`!
 
-*(Aplicação prática direta do padrão de `ComboBox` fechado estudado na [Aula 10 — Seção 2.6](10-Componentes-Windows-Forms.md):)*
-- **`DropDownStyle = ComboBoxStyle.DropDownList`:** impede digitação livre de perfis inventados.
-- **`DataSource = Enum.GetValues<Perfil>()`:** carrega automaticamente todos os valores de `enum Perfil` (`Administrador`, `Caixa`).
-- **`(Perfil)perfil.SelectedItem!`:** converte o `object?` selecionado de volta para `Perfil`.
-- Mesmo com o `ComboBox` travado na UI, `AutenticacaoService` continua validando `Enum.IsDefined(perfil)` para proteger contra chamadas diretas inválidas (ex.: `(Perfil)999`)!
+- **`DropDownStyle = ComboBoxStyle.DropDownList`:** impede digitação livre de perfis inventados na tela.
+- **`cmbPerfil.DataSource = Enum.GetValues<PerfilUsuario>();`:** preenche automaticamente as opções `Administrador` e `Caixa` direto do `enum`.
+- **`cmbPerfil.SelectedItem = PerfilUsuario.Caixa;`:** seleciona `Caixa` como padrão seguro (evita criar administradores por descuido!).
 
 ---
 
-## 2. Código Completo e Compilável desta Etapa (3 Arquivos Finais do App)
+## 2. Montando `Views/FormUsuarios` no Designer do Visual Studio 2022 (`Shift+F7`)
+
+### Passo 1 — Criar o Formulário Herdando de `FormBase`
+1. Clique direito em **`Views`** → **Adicionar → Formulário (Windows Forms)...** → nomeie **`FormUsuarios.cs`**.
+2. Em `FormUsuarios.cs` (`F7`), troque `: Form` por **`: FormBase`** e compile (`Ctrl+Shift+B`).
+3. No Designer (`Shift+F7`), configure no formulário (`F4`):
+   - `Text` = `MarketFlow | Cadastro de usuários`
+   - `ClientSize` = `464; 308` | `FormBorderStyle` = `FixedDialog` | `MaximizeBox` = `False`
+
+### Passo 2 — Arrastar Todos os 7 Controles
+
+| Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
+| --- | --- | --- | --- |
+| `Label` | `lblNovoUsuario` | `Text = Usuário`; `TabIndex = 0` | *(nenhum)* |
+| `TextBox` | `txtNovoUsuario` | `MaxLength = 50`; `TabIndex = 1` | *(nenhum)* |
+| `Label` | `lblNovaSenha` | `Text = Senha (12 a 128 caracteres)`; `TabIndex = 2` | *(nenhum)* |
+| `TextBox` | `txtNovaSenha` | `MaxLength = 128`; `UseSystemPasswordChar = True`; `TabIndex = 3` | *(nenhum)* |
+| `Label` | `lblPerfil` | `Text = Perfil`; `TabIndex = 4` | *(nenhum)* |
+| `ComboBox` | `cmbPerfil` | `DropDownStyle = DropDownList`; `TabIndex = 5` | *(nenhum)* |
+| `Button` | `btnCadastrar` | `Text = Cadastrar`; `TabIndex = 6` (configure `FormUsuarios.AcceptButton = btnCadastrar`!) | `Click` → `btnCadastrar_Click` |
+
+---
+
+## 3. Código Completo e Definitivo dos 3 Arquivos Finais do `MarketFlowApp`
 
 ### Arquivo 1: `Views/FormUsuarios.cs`
-
 ```csharp
-using SupermercadoApp.Models;
-using SupermercadoApp.Services;
+using MarketFlowApp.Models;
+using MarketFlowApp.Models.Dtos;
+using MarketFlowApp.Services;
+using MarketFlowApp.Views.Helpers;
 
-namespace SupermercadoApp.Views;
+namespace MarketFlowApp.Views;
 
-public sealed class FormUsuarios : Form
+public partial class FormUsuarios : FormBase
 {
-    public FormUsuarios(Sessao sessao, AutenticacaoService usuarios)
+    private readonly SessaoUsuario _sessao = null!;
+    private readonly AutenticacaoService _autenticacao = null!;
+
+    public FormUsuarios() => InitializeComponent();
+
+    public FormUsuarios(SessaoUsuario sessao, AutenticacaoService autenticacao) : this()
     {
-        Permissoes.ExigirAdministrador(sessao);
-
-        var p = Ui.Preparar(this, "Administração — Cadastrar usuário", 440, 400);
-        var nome = Ui.Texto(p, "Usuário (letras sem acentos, números ou ponto)");
-        var senha = Ui.Texto(p, "Senha (12 a 128 caracteres)", senha: true);
-
-        p.Controls.Add(Ui.Rotulo("Perfil de acesso"));
-        var perfil = new ComboBox
-        {
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            DataSource = Enum.GetValues<Perfil>(),
-            Width = 260
-        };
-        p.Controls.Add(perfil);
-
-        Ui.Botao(p, "Cadastrar", async (sender, _) =>
-        {
-            var b = (Button)sender!;
-            b.Enabled = false;
-            try
-            {
-                await Ui.ExecutarAsync(async () =>
-                {
-                    await usuarios.CriarAsync(sessao, nome.Text, senha.Text, (Perfil)perfil.SelectedItem!);
-                    // Só limpa os campos após sucesso (se houver erro 23505 ou validação, preserva para correção!):
-                    senha.Clear();
-                    nome.Clear();
-                    MessageBox.Show("Usuário cadastrado com sucesso.");
-                });
-            }
-            finally { b.Enabled = true; }
-        });
+        AutorizacaoService.ExigirAdministrador(sessao);
+        _sessao = sessao;
+        _autenticacao = autenticacao;
+        cmbPerfil.DataSource = Enum.GetValues<PerfilUsuario>();
+        cmbPerfil.SelectedItem = PerfilUsuario.Caixa;
     }
+
+    private async void btnCadastrar_Click(object? sender, EventArgs e) =>
+        await ExecutorSeguroUi.ExecutarAsync(this, async () =>
+        {
+            if (cmbPerfil.SelectedItem is not PerfilUsuario perfil)
+                throw new ArgumentException("Selecione um perfil.");
+
+            string senha = txtNovaSenha.Text;
+            txtNovaSenha.Clear();
+            await _autenticacao.CriarAsync(_sessao, txtNovoUsuario.Text, senha, perfil);
+            txtNovoUsuario.Clear();
+            MessageBox.Show(this, "Usuário cadastrado.", "MarketFlow");
+        });
 }
 ```
 
-### Arquivo 2: `Views/FormAdministrador.cs` (Menu Administrativo Completo)
+### Arquivo 2: `Views/FormMenuAdmin.cs` (Menu Administrativo Definitivo)
+No Designer de `FormMenuAdmin.cs`, altere `btnUsuarios.Enabled = True` (agora todos os 4 botões ficam ativos!) e confirme o código definitivo:
 
 ```csharp
-using SupermercadoApp.Models;
-using SupermercadoApp.Services;
+using MarketFlowApp.Models.Dtos;
+using MarketFlowApp.Services;
 
-namespace SupermercadoApp.Views;
+namespace MarketFlowApp.Views;
 
-public sealed class FormAdministrador : Form
+public partial class FormMenuAdmin : FormBase
 {
-    public FormAdministrador(Sessao sessao, ProdutoService produtos, AutenticacaoService usuarios, VendaService vendas)
+    private readonly SessaoUsuario _sessao = null!;
+    private readonly ProdutoService _produtos = null!;
+    private readonly AutenticacaoService _autenticacao = null!;
+    private readonly VendaService _vendas = null!;
+
+    public FormMenuAdmin() => InitializeComponent();
+
+    public FormMenuAdmin(SessaoUsuario sessao, ProdutoService produtos, AutenticacaoService autenticacao, VendaService vendas) : this()
     {
-        Permissoes.ExigirAdministrador(sessao);
-
-        var p = Ui.Preparar(this, "MarketFlow — Administração", 480, 350);
-        p.Controls.Add(Ui.Rotulo($"Administrador: {sessao.Username}"));
-
-        Ui.Botao(p, "Produtos e estoque", (_, _) =>
-        {
-            using var f = new FormProdutos(sessao, produtos);
-            f.ShowDialog(this);
-        });
-        Ui.Botao(p, "Cadastrar usuário", (_, _) =>
-        {
-            using var f = new FormUsuarios(sessao, usuarios);
-            f.ShowDialog(this);
-        });
-        Ui.Botao(p, "Relatório de vendas", (_, _) =>
-        {
-            using var f = new FormRelatorio(sessao, vendas);
-            f.ShowDialog(this);
-        });
-        Ui.Botao(p, "Sair / trocar usuário", (_, _) => Close());
+        AutorizacaoService.ExigirAdministrador(sessao);
+        _sessao = sessao;
+        _produtos = produtos;
+        _autenticacao = autenticacao;
+        _vendas = vendas;
+        lblBoasVindas.Text = $"Olá, {sessao.Username}";
     }
+
+    private void btnProdutos_Click(object? sender, EventArgs e)
+    {
+        using var janela = new FormProdutos(_sessao, _produtos);
+        janela.ShowDialog(this);
+    }
+
+    private void btnUsuarios_Click(object? sender, EventArgs e)
+    {
+        using var janela = new FormUsuarios(_sessao, _autenticacao);
+        janela.ShowDialog(this);
+    }
+
+    private void btnRelatorio_Click(object? sender, EventArgs e)
+    {
+        using var janela = new FormRelatorioVendas(_sessao, _vendas);
+        janela.ShowDialog(this);
+    }
+
+    private void btnSair_Click(object? sender, EventArgs e) => Close();
 }
 ```
 
-### Arquivo 3: `Program.cs` (Composição Definitiva de Todo o MarketFlow)
-
+### Arquivo 3: `Program.cs` (Composição Definitiva de Todo o `MarketFlowApp`)
 ```csharp
+using System.Diagnostics;
 using System.Globalization;
-using SupermercadoApp.Infrastructure;
-using SupermercadoApp.Models;
-using SupermercadoApp.Repositories;
-using SupermercadoApp.Services;
-using SupermercadoApp.Views;
+using MarketFlowApp.Infrastructure;
+using MarketFlowApp.Models;
+using MarketFlowApp.Repositories;
+using MarketFlowApp.Services;
+using MarketFlowApp.Views;
 
-namespace SupermercadoApp;
+namespace MarketFlowApp;
 
 internal static class Program
 {
@@ -135,7 +161,7 @@ internal static class Program
 
         try
         {
-            using var banco = Banco.Criar();
+            using var banco = BancoDados.Criar();
             var usuarios = new UsuarioRepository(banco);
             var produtos = new ProdutoRepository(banco);
             var autenticacao = new AutenticacaoService(usuarios);
@@ -144,30 +170,38 @@ internal static class Program
 
             if (args.Contains("--preparar-admin"))
             {
-                using var preparacao = new FormLogin(autenticacao, prepararAdmin: true);
+                using var preparacao = new FormLogin(banco, autenticacao, prepararAdmin: true);
                 preparacao.ShowDialog();
                 return;
             }
 
             while (true)
             {
-                using var login = new FormLogin(autenticacao);
+                using var login = new FormLogin(banco, autenticacao);
                 if (login.ShowDialog() != DialogResult.OK || login.SessaoAutenticada is not { } sessao)
-                    break;
+                    return;
 
-                using Form principal = sessao.Perfil == Perfil.Administrador
-                    ? new FormAdministrador(sessao, produtoService, autenticacao, vendaService)
+                if (args.Contains("--preparar-caixa"))
+                {
+                    AutorizacaoService.ExigirAdministrador(sessao);
+                    using var cadastro = new FormUsuarios(sessao, autenticacao);
+                    cadastro.ShowDialog();
+                    return;
+                }
+
+                using Form janela = sessao.Perfil == PerfilUsuario.Administrador
+                    ? new FormMenuAdmin(sessao, produtoService, autenticacao, vendaService)
                     : new FormCaixa(sessao, vendaService);
-
-                principal.ShowDialog();
+                janela.ShowDialog();
             }
         }
-        catch (Exception e)
+        catch (Exception ex)
         {
-            System.Diagnostics.Trace.WriteLine($"Falha ao iniciar: {e.GetType().Name}");
-            MessageBox.Show(e is InvalidOperationException
-                ? e.Message
-                : "Falha ao iniciar. Verifique a configuração do banco.");
+            Trace.WriteLine($"Falha ao iniciar: {ex.GetType().Name}");
+            string mensagem = ex is InvalidOperationException or UnauthorizedAccessException
+                ? ex.Message
+                : "Confira a configuração do MarketFlow.";
+            MessageBox.Show(mensagem, "MarketFlow", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 }
@@ -175,19 +209,14 @@ internal static class Program
 
 ---
 
-## 3. Verificação das Regras de Fronteira e Fluxo Completo (`A24.01`–`A24.06`)
+## 4. Roteiro de Testes Obrigatórios (`A24.01`–`A24.06`)
 
-Execute com **`F5`** (sem nunca registrar senhas reais nas evidências!):
-1. **`A24.02` (username e unicidade):** teste `2`, `3`, `50` e `51` chars, acento `"joão"` (recusa), ponto `"caixa.novo"` (aceita) e `"CAIXA.NOVO"` (recusa por unicidade `23505`).
-2. **`A24.03` (senha e espaços):** teste `11`, `12`, `128`, `129` chars e senha fictícia com espaços nas bordas comprovando login sem `Trim()`.
-3. **`A24.05` (login real e permissão):** entre com `caixa.novo`, confirme que abre **Caixa** e não cria contas pelo serviço; confira no SQL Editor:
-   ```sql
-   SELECT username, perfil FROM usuario ORDER BY id;
-   ```
-4. **`A24.06` (evolução):** explique por que sair renova a sessão e o que seria necessário para revogação imediata ou recuperação de senha esquecida.
+1. **Fronteiras de `username` e `senha` (`A24.02`–`A24.03`):**
+   - Teste **cadastro** com 2 caracteres, com acento (`joão`) e com uma versão maiúscula de um usuário já cadastrado → recusados (duplicado devolve mensagem amigável do erro `1062` preservando `txtNovoUsuario` para correção!).
+   - Teste senha de 11 caracteres (recusada) e senha de 12+ caracteres contendo espaços nas pontas (cadastrada e validada exatamente com os espaços preservados!).
+2. **Fluxo completo por perfil (`A24.05`):** cadastre uma nova conta `Caixa`, clique em **Trocar usuário**, entre com a conta criada e confirme que abre `FormCaixa` (e que chamar `autenticacao.CriarAsync` com sessão de `Caixa` lança `UnauthorizedAccessException`).
+3. **Limites honestos (`A24.06`):** registre por que clicar em *Trocar usuário* renova a sessão na tela e o que faltaria em um sistema comercial real (revogação imediata no servidor e fluxo seguro de redefinição de senha).
 
-[Anterior: Aula 23](23-Relatorio-de-Vendas.md) · [Próxima: Aula 25 — Testes e publicação](25-Testes-e-Publicacao.md) · [Índice](README.md)
+Registre todas as evidências da [Aula 24 no Caderno de Atividades](ATIVIDADES-POR-CONCEITO.md#aula-24) no [Caderno de Evidências](CADERNO-DE-EVIDENCIAS.md).
 
-## Atividades por conceito
-
-Realize as atividades da [aula 24 no caderno complementar](ATIVIDADES-POR-CONCEITO.md#aula-24). Cada conceito tem enunciado e critério de aceite. Reúna as evidências em uma entrega por aula, usando os IDs no [caderno de evidências](CADERNO-DE-EVIDENCIAS.md). Essas tarefas integram a prática e a verificação já previstas no encontro.
+[Anterior: Aula 23 — Relatório de vendas](23-Relatorio-de-Vendas.md) · [Próxima: Aula 25 — Testes e publicação](25-Testes-e-Publicacao.md) · [Índice](README.md)

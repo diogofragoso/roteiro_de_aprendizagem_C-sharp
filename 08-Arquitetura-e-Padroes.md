@@ -22,8 +22,8 @@ Imagine um iniciante montando uma tela Windows Forms onde **tudo** fica misturad
 private void btnSalvar_Click(object sender, EventArgs e)
 {
     if (preco <= 0) { MessageBox.Show("Preço inválido"); return; } // Regra presa na tela!
-    var conexao = new NpgsqlConnection("Host=...;Password=123");    // Senha no código!
-    var cmd = new NpgsqlCommand("INSERT INTO produto...", conexao); // SQL na tela!
+    var conexao = new MySqlConnection("Server=127.0.0.1;Password=123"); // Senha no código!
+    var cmd = new MySqlCommand("INSERT INTO produto...", conexao); // SQL na tela!
     cmd.ExecuteNonQuery();
 }
 ```
@@ -46,11 +46,11 @@ flowchart LR
 
 | Pasta | Responsabilidade Única | O que **NUNCA** pode ficar aqui | Exemplos no MarketFlow |
 | --- | --- | --- | --- |
-| **`Models`** | Estruturas de dados do domínio | SQL, `MessageBox`, acesso à rede | `Produto`, `Sessao`, `ItemCarrinho` |
-| **`Services`** | Regras de negócio, validações e permissões | SQL direto, controles visuais (`TextBox`, `MessageBox`) | `ProdutoService`, `VendaService` |
+| **`Models`** | Estruturas de dados do domínio (Entidades, Pagamentos e DTOs) | SQL, `MessageBox`, acesso à rede | `Produto`, `Usuario`, `SessaoUsuario`, `ItemCarrinho` |
+| **`Services`** | Regras de negócio, validações e permissões | SQL direto, controles visuais (`TextBox`, `MessageBox`) | `ProdutoService`, `VendaService`, `AutorizacaoService` |
 | **`Repositories`** | Contratos (`I...`) e acesso a dados (SQL ou Memória) | `MessageBox`, decisões de tela | `IProdutoRepository`, `ProdutoRepository` |
-| **`Infrastructure`** | Configuração técnica de ambiente e pool de conexão | Regras de desconto ou cadastro | `Banco` |
-| **`Views`** | Ler controles da tela, chamar o Serviço e exibir resultado/erro | Comandos SQL, regras de negócio duplicadas | `FormLogin`, `FormProdutos`, `FormCaixa` |
+| **`Infrastructure`** | Configuração técnica de ambiente, pool de conexão e bloqueios | Regras de desconto ou cadastro | `ConfiguracaoBanco`, `BancoDados`, `BloqueioNomeado` |
+| **`Views`** | Ler controles da tela, chamar o Serviço e exibir resultado/erro | Comandos SQL, regras de negócio duplicadas | `FormBase`, `FormLogin`, `FormProdutos`, `FormCaixa` |
 
 > [!NOTE]
 > Pastas no Visual Studio 2022 organizam arquivos, mas **não impedem** alguém de escrever SQL numa `View`. Respeitar a direção das setas do diagrama acima é disciplina de arquitetura!
@@ -234,7 +234,7 @@ Preço -R$ 1,00 -> RECUSADO (Preço deve ser positivo.)
 
 Engenharia madura também conhece **os limites** das próprias decisões:
 
-1. **Trocar PostgreSQL por MySQL NÃO é "automático":** interfaces isolam o SQL dentro de `Repositories/`, reduzindo muito o impacto, mas cada banco tem sintaxe própria (`ILIKE` vs `LIKE`, `RETURNING id` vs `LastInsertedId`, `pg_advisory_xact_lock` vs `GET_LOCK`), como mostra o [guia XAMPP](INTEGRACAO-MYSQL-XAMPP.md).
+1. **O contrato isola a persistência.** Cada provedor implementa a sintaxe de suas consultas e os detalhes da transação. Confira os comandos MySQL no [guia XAMPP](INTEGRACAO-MYSQL-XAMPP.md) e compare [ProdutoService](src/MarketFlowApp/Services/ProdutoService.cs) com o [contrato IProdutoRepository](src/MarketFlowApp/Repositories/IProdutoRepository.cs).
 2. **Fronteira de segurança em aplicativos desktop:** neste curso didático, o Windows Forms conecta diretamente ao banco de dados para focarmos em C#, POO, WFA e SQL sem construir um servidor web ao mesmo tempo. Em sistemas comerciais distribuídos a clientes externos, **credenciais do banco e autorização devem morar em uma API no servidor**, porque qualquer credencial presente na máquina do usuário pode ser extraída localmente.
 
 ---
@@ -245,7 +245,7 @@ Engenharia madura também conhece **os limites** das próprias decisões:
 2. **`A08.02`:** execute o projeto `Aula08Arquitetura`, provoque e registre o erro **`CS1061`** ao tentar chamar `.Add(...)` em `IReadOnlyList<Produto>`, remova a linha e explique o limite dessa proteção.
 3. **`A08.03`:** comprove a substituição de `ProdutosEmMemoria` por `ProdutosPromocionais` trocando apenas a criação no `Program.cs`, sem editar `ConsultaProdutosService.cs`.
 4. **`A08.04`:** execute `ValidarPreco` com `25,90`, `0` e `-1` no console demonstrando tratamento em `try/catch` sem nenhuma janela gráfica.
-5. **`A08.05`:** registre no caderno o que precisaria mudar para mover credenciais e autorização para uma API comercial e cite uma diferença concreta entre PostgreSQL e MySQL.
+5. **`A08.05`:** registre no caderno o que precisaria mudar para mover credenciais e autorização para uma API comercial e mostre onde o repositório usa uma operação específica do MySQL.
 
 [Anterior: Aula 07](07-Namespaces-Interfaces-Heranca-e-Polimorfismo.md) · [Próxima: Aula 09 — Ambiente e solução no VS 2022](09-Configuracao-Ambiente.md) · [Índice](README.md)
 

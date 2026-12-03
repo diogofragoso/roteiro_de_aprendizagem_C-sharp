@@ -1,111 +1,122 @@
-# Aula 17 — CRUD de Produtos (R — Read): Consulta Parametrizada e Grade (`DataGridView`)
+# Aula 17 — CRUD de Produtos (R — Read): Consulta Parametrizada no MySQL e `DataGridView` no Designer
 
-**Duração:** 3h30. **Pré-requisito:** [Aula 16](16-Modelo-de-Produtos.md). **Entrega:** janela `FormProdutos` aberta a partir do `FormAdministrador`, realizando a operação **R (Read)** do CRUD com busca parametrizada (`ILIKE` + `LIMIT 200`) e exibindo resultados ou lista vazia em uma `DataGridView` somente leitura (`A17.01`–`A17.05`).
+**Duração:** 3h30. **Pré-requisito:** [Aula 16](16-Modelo-de-Produtos.md). **Entrega:** `ProdutoRepository` (`Ler`, `ListarAsync`, `SalvarAsync`), `ProdutoService.ListarAsync`, janela `FormProdutos` construída pelo **Designer do Visual Studio 2022** com busca parcial parametrizada (`LOWER`/`LIKE`/`ESCAPE '!'`/`LIMIT 200`) e grade `DataGridView` carregada assincronamente no evento `Shown` (`A17.01`–`A17.05`).
 
 | Bloco | Minutos | Atividade |
 | --- | ---: | --- |
-| Retomada | 15 | Conferir tabela `produto` e contrato `IProdutoRepository` da Aula 16 |
-| Explicação | 30 | `SELECT` com `ILIKE`, curinga `%`, `LIMIT 200`, mapeamento `DataReader` e `DataGridView` |
-| Construção | 60 | Construir `ProdutoRepository` (`Ler`, `ListarAsync`, `SalvarAsync`) e `ProdutoService.ListarAsync` |
+| Retomada | 15 | Conferir tabelas `produto`/`movimento_estoque` e `Produto` da Aula 16 |
+| Explicação | 30 | `LOWER(...) LIKE LOWER(...)`, `ESCAPE '!'`, `LIMIT 200`, `MySqlDataReader` e `DataGridView` |
+| Construção | 60 | Implementar `ProdutoRepository`, `ProdutoService.ListarAsync` e dados de exemplo (`004`) |
 | Intervalo | 15 | Pausa |
-| Prática | 60 | Adicionar `Ui.Texto`/`Ui.Grade`, construir `FormProdutos` e conectar ao menu administrativo |
-| Entrega | 30 | Testar busca parcial, código exato, lista vazia, `%`, apóstrofo, rede e acesso negado |
+| Prática | 60 | Montar `FormProdutos` no Designer (colunas manuais + `Shown`) e ligar em `FormMenuAdmin` |
+| Entrega | 30 | Testar busca parcial, vazia, `%`, `_`, apóstrofo, rede e autorização de caixa |
 
 ---
 
-## 1. Conceitos do **Read (R)** no CRUD (O Quê e Por Quê)
+## 1. Conceitos do **Read (R)** no MySQL/MariaDB (`A17.01`–`A17.04`)
 
-### 1.1 Busca Textual Segura: `ILIKE`, Curinga `%` e `LIMIT 200` (`A17.01` e `A17.02`)
-- **`ILIKE`** (PostgreSQL): busca textual ignorando maiúsculas/minúsculas *(no MySQL/XAMPP, use `LOWER(nome) LIKE LOWER(@busca)`)*.
-- **Curinga `%`:** passando `$"%{busca}%"` no parâmetro `@busca`, digitar `"arr"` encontra `"Arroz"` e `"Macarrão"`.
-  - Mesmo digitando apóstrofo `'` ou `' OR 1=1`, continua 100% seguro porque vai dentro de `@busca`!
-- **`ORDER BY nome LIMIT 200`:** evita travar memória/rede em catálogos gigantes; a tela deve informar claramente esse limite ao operador.
+### 1.1 Busca Insensível a Maiúsculas com Collation Binária (`utf8mb4_bin`) e `ESCAPE '!'`
+- Como criamos `marketflow_db` com `utf8mb4_bin`, uma busca simples `nome LIKE @busca` diferenciaria `"Café"` de `"café"`. Por isso usamos **`LOWER(nome) LIKE LOWER(@busca) ESCAPE '!'`**.
+- **Por que `ESCAPE '!'`?** Se o operador pesquisar literalmente `"10%"` ou `"A_1"`, sem escape o MySQL interpretaria `%` e `_` como curingas! Escapando `!`, `%` e `_` antes de envolver com `%...%`, qualquer símbolo digitado é buscado literalmente e com 100% de proteção contra SQL Injection.
+- **`ORDER BY nome, id LIMIT 200`:** ordenação estável e teto de 200 linhas para proteger memória e rede.
 
-### 1.2 Mapeamento Posicional do `NpgsqlDataReader` (`A17.03`)
+### 1.2 Mapa Posicional do `MySqlDataReader` (`A17.03`)
 
-| Coluna no `SELECT` | Índice | Método do Reader | Propriedade em `Produto` |
+| Coluna no `SELECT` | Índice | Método no `MySqlDataReader` | Propriedade em `Produto` |
 | --- | :---: | --- | --- |
-| `id` | `0` | `r.GetInt32(0)` | `Id` (`int`) |
-| `codigo` | `1` | `r.GetString(1)` | `Codigo` (`string`) |
-| `nome` | `2` | `r.GetString(2)` | `Nome` (`string`) |
-| `preco` | `3` | `r.GetDecimal(3)` | `Preco` (`decimal`) |
-| `estoque` | `4` | `r.GetInt32(4)` | `Estoque` (`int`) |
-| `ativo` | `5` | `r.GetBoolean(5)` | `Ativo` (`bool`) |
+| `id` | `0` | `leitor.GetInt32(0)` | `Id` (`int`) |
+| `codigo` | `1` | `leitor.GetString(1)` | `Codigo` (`string`) |
+| `nome` | `2` | `leitor.GetString(2)` | `Nome` (`string`) |
+| `preco` | `3` | `leitor.GetDecimal(3)` | `Preco` (`decimal`) |
+| `estoque` | `4` | `leitor.GetInt32(4)` | `Estoque` (`int`) |
+| `ativo` | `5` | `leitor.GetBoolean(5)` | `Ativo` (`bool`) |
 
-*(Atenção: trocar a ordem de duas colunas no `SELECT` sem atualizar `Ler(r)` gera `InvalidCastException`!)*
-
-### 1.3 `DataGridView`, `.ToList()` e Evento `Shown` (`A17.04`)
-*(Revise a configuração detalhada da `DataGridView` e do evento `Shown` na [Aula 10 — Seções 2.1 e 2.9](10-Componentes-Windows-Forms.md).)*
-- Configuramos `ReadOnly = true`, `AllowUserToAddRows = false`, `AllowUserToDeleteRows = false`, `MultiSelect = false` e `SelectionMode = FullRowSelect`.
-- **Por que carregar no evento `Shown += ...`?** Porque construtores C# não podem ser `async`; o evento `Shown` dispara assim que a janela termina de abrir, rodando `await Carregar()` sem travar a interface!
+> [!WARNING]
+> **Armadilha clássica do Windows Forms Designer (`AutoGenerateColumns`):**
+> A propriedade `dgvProdutos.AutoGenerateColumns` pode não aparecer na janela Propriedades (`F4`) do Visual Studio 2022 quando a grade é configurada manualmente. Nesta construção, definimos **`dgvProdutos.AutoGenerateColumns = false;`** no **construtor de `FormProdutos.cs`** logo após `InitializeComponent()`, garantindo que a grade exiba apenas as 5 colunas configuradas por você!
 
 ---
 
-## 2. Código Completo e Compilável desta Etapa (6 Arquivos)
+## 2. Código Completo e Compilável desta Etapa (Camadas de Dados e Serviço)
 
-### Arquivo 1: `Repositories/IProdutoRepository.cs`
+### Massa Opcional de Teste (`004-seed-laboratorio-opcional.sql`)
+Para testar buscas hoje (antes de criar o botão Salvar na Aula 18), você pode executar [database/004-seed-laboratorio-opcional.sql](database/004-seed-laboratorio-opcional.sql) no phpMyAdmin (primeiro teste com a tabela vazia para comprovar grade vazia sem erro!):
 
+```sql
+USE marketflow_db;
+
+-- Os produtos começam com estoque zero. Reponha pelo menu administrativo.
+INSERT INTO produto (codigo, nome, preco)
+VALUES ('A01', 'Arroz 1 kg', 6.90), ('B02', 'Feijão 1 kg', 8.50), ('C03', 'Café 500 g', 19.90)
+ON DUPLICATE KEY UPDATE codigo = produto.codigo;
+```
+
+### Arquivo 1: `Repositories/IProdutoRepository.cs` (Acrescentando `ListarAsync`)
 ```csharp
-using SupermercadoApp.Models;
+using MarketFlowApp.Models;
 
-namespace SupermercadoApp.Repositories;
+namespace MarketFlowApp.Repositories;
 
 public interface IProdutoRepository
 {
     Task<IReadOnlyList<Produto>> ListarAsync(string busca);
-    Task SalvarAsync(int id, string codigo, string nome, decimal preco);
+    Task SalvarAsync(Produto produto);
 }
 ```
 
-### Arquivo 2: `Repositories/ProdutoRepository.cs`
-
+### Arquivo 2: `Repositories/ProdutoRepository.cs` (`Shift+Alt+C` em `Repositories`)
 ```csharp
-using Npgsql;
-using SupermercadoApp.Models;
+using MarketFlowApp.Models;
+using MySqlConnector;
 
-namespace SupermercadoApp.Repositories;
+namespace MarketFlowApp.Repositories;
 
-public sealed class ProdutoRepository(NpgsqlDataSource banco) : IProdutoRepository
+public sealed class ProdutoRepository : IProdutoRepository
 {
-    // Método auxiliar reutilizado por todas as consultas de produto:
-    private static Produto Ler(NpgsqlDataReader r) => new(
-        r.GetInt32(0),
-        r.GetString(1),
-        r.GetString(2),
-        r.GetDecimal(3),
-        r.GetInt32(4),
-        r.GetBoolean(5));
+    private readonly MySqlDataSource _banco;
+
+    public ProdutoRepository(MySqlDataSource banco) => _banco = banco;
+
+    internal static Produto Ler(MySqlDataReader leitor) => new(
+        leitor.GetInt32(0),
+        leitor.GetString(1),
+        leitor.GetString(2),
+        leitor.GetDecimal(3),
+        leitor.GetInt32(4),
+        leitor.GetBoolean(5));
 
     public async Task<IReadOnlyList<Produto>> ListarAsync(string busca)
     {
-        await using var cmd = banco.CreateCommand("""
-            SELECT id, codigo, nome, preco, estoque, ativo
-            FROM produto
-            WHERE nome ILIKE @busca OR codigo ILIKE @busca
-            ORDER BY nome
-            LIMIT 200
-            """);
-        cmd.Parameters.AddWithValue("busca", $"%{busca}%");
+        await using var conexao = await _banco.OpenConnectionAsync();
+        await using var cmd = conexao.CreateCommand();
+        cmd.CommandText = """
+            SELECT id, codigo, nome, preco, estoque, ativo FROM produto
+            WHERE LOWER(nome) LIKE LOWER(@busca) ESCAPE '!'
+               OR LOWER(codigo) LIKE LOWER(@busca) ESCAPE '!'
+            ORDER BY nome, id LIMIT 200
+            """;
+        string termo = busca.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_");
+        cmd.Parameters.AddWithValue("busca", $"%{termo}%");
 
         var produtos = new List<Produto>();
-        await using var r = await cmd.ExecuteReaderAsync();
-        while (await r.ReadAsync())
-            produtos.Add(Ler(r));
-
+        await using var leitor = await cmd.ExecuteReaderAsync();
+        while (await leitor.ReadAsync())
+            produtos.Add(Ler(leitor));
         return produtos;
     }
 
-    public async Task SalvarAsync(int id, string codigo, string nome, decimal preco)
+    public async Task SalvarAsync(Produto produto)
     {
-        await using var cmd = banco.CreateCommand(id == 0
+        await using var conexao = await _banco.OpenConnectionAsync();
+        await using var cmd = conexao.CreateCommand();
+        cmd.CommandText = produto.EhNovo
             ? "INSERT INTO produto(codigo, nome, preco) VALUES (@codigo, @nome, @preco)"
-            : "UPDATE produto SET codigo=@codigo, nome=@nome, preco=@preco WHERE id=@id AND ativo");
-
-        cmd.Parameters.AddWithValue("codigo", codigo);
-        cmd.Parameters.AddWithValue("nome", nome);
-        cmd.Parameters.AddWithValue("preco", preco);
-        if (id != 0) cmd.Parameters.AddWithValue("id", id);
-
+            : "UPDATE produto SET codigo = @codigo, nome = @nome, preco = @preco WHERE id = @id AND ativo = 1";
+        cmd.Parameters.AddWithValue("codigo", produto.Codigo);
+        cmd.Parameters.AddWithValue("nome", produto.Nome);
+        cmd.Parameters.AddWithValue("preco", produto.Preco);
+        if (!produto.EhNovo)
+            cmd.Parameters.AddWithValue("id", produto.Id);
         if (await cmd.ExecuteNonQueryAsync() != 1)
             throw new InvalidOperationException("Produto inexistente ou inativo. Atualize a lista.");
     }
@@ -113,117 +124,121 @@ public sealed class ProdutoRepository(NpgsqlDataSource banco) : IProdutoReposito
 ```
 
 ### Arquivo 3: `Services/ProdutoService.cs` (Acrescentando `ListarAsync`)
-
 ```csharp
-public Task<IReadOnlyList<Produto>> ListarAsync(Sessao sessao, string busca)
+public Task<IReadOnlyList<Produto>> ListarAsync(SessaoUsuario sessao, string busca)
 {
-    Permissoes.ExigirAdministrador(sessao);
-    return produtos.ListarAsync(busca.Trim());
+    AutorizacaoService.ExigirAdministrador(sessao);
+    return _produtos.ListarAsync(busca.Trim());
 }
-```
-
-### Arquivo 4: Novos Métodos em `Views/Ui.cs` (`Texto` e `Grade`)
-
-```csharp
-public static TextBox Texto(FlowLayoutPanel painel, string rotulo, bool senha = false)
-{
-    painel.Controls.Add(Rotulo(rotulo));
-    var campo = new TextBox { Width = 260, UseSystemPasswordChar = senha };
-    painel.Controls.Add(campo);
-    return campo;
-}
-
-public static DataGridView Grade(FlowLayoutPanel painel)
-{
-    var grade = new DataGridView
-    {
-        Width = 860,
-        Height = 240,
-        ReadOnly = true,
-        AllowUserToAddRows = false,
-        AllowUserToDeleteRows = false,
-        MultiSelect = false,
-        SelectionMode = DataGridViewSelectionMode.FullRowSelect,
-        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
-    };
-    painel.Controls.Add(grade);
-    return grade;
-}
-```
-
-### Arquivo 5: `Views/FormProdutos.cs` (Versão Read / Consulta)
-
-```csharp
-using SupermercadoApp.Models;
-using SupermercadoApp.Services;
-
-namespace SupermercadoApp.Views;
-
-public sealed class FormProdutos : Form
-{
-    public FormProdutos(Sessao sessao, ProdutoService produtos)
-    {
-        Permissoes.ExigirAdministrador(sessao);
-
-        var painel = Ui.Preparar(this, "Administração — Produtos");
-        var busca = Ui.Texto(painel, "Buscar por nome ou código (até 200 resultados)");
-        var grade = Ui.Grade(painel);
-
-        // Função local assíncrona que consulta o serviço e materializa com .ToList() para a grade:
-        async Task Carregar() =>
-            grade.DataSource = (await produtos.ListarAsync(sessao, busca.Text)).ToList();
-
-        Ui.Botao(painel, "Buscar", async (_, _) => await Ui.ExecutarAsync(Carregar));
-
-        // Carrega automaticamente assim que a janela terminar de aparecer na tela:
-        Shown += async (_, _) => await Ui.ExecutarAsync(Carregar);
-    }
-}
-```
-
-### Arquivo 6: Conectando em `Views/FormAdministrador.cs` e `Program.cs` (`A17.05`)
-
-```csharp
-// Em Views/FormAdministrador.cs:
-public FormAdministrador(Sessao sessao, ProdutoService produtos)
-{
-    Permissoes.ExigirAdministrador(sessao);
-    var painel = Ui.Preparar(this, "MarketFlow — Administração", 480, 350);
-    painel.Controls.Add(Ui.Rotulo($"Administrador: {sessao.Username}"));
-    Ui.Botao(painel, "Produtos", (_, _) =>
-    {
-        using var tela = new FormProdutos(sessao, produtos);
-        tela.ShowDialog(this);
-    });
-    Ui.Botao(painel, "Sair / trocar usuário", (_, _) => Close());
-}
-
-// Em Program.cs (antes do laço while):
-var produtosRepo = new ProdutoRepository(banco);
-var produtoService = new ProdutoService(produtosRepo);
-// E no operador ternário dentro do while:
-using Form principal = sessao.Perfil == Perfil.Administrador
-    ? new FormAdministrador(sessao, produtoService)
-    : new FormCaixa(sessao);
 ```
 
 ---
 
-## 3. Verificação e Comparação dos 3 Cenários (`A17.01`–`A17.05`)
+## 3. Montando `Views/FormProdutos` no Designer do Visual Studio 2022 (`A17.04`–`A17.05`)
 
-> [!NOTE]
-> **Massa de teste para a consulta:** primeiro teste a grade vazia (zero erros!); depois insira 2 produtos didáticos pelo SQL Editor para validar a busca hoje (o cadastro pela UI entra na próxima aula, Aula 18):
-> ```sql
-> INSERT INTO produto(codigo, nome, preco) VALUES ('000123', 'Arroz', 25.90), ('000456', 'Feijão', 8.50);
-> ```
+### Passo 1 — Criar o Formulário Herdando de `FormBase`
+1. Clique direito em **`Views`** → **Adicionar → Formulário (Windows Forms)...** → nomeie **`FormProdutos.cs`**.
+2. Em `FormProdutos.cs` (`F7`), troque `: Form` por **`: FormBase`** e compile (`Ctrl+Shift+B`).
+3. No Designer (`Shift+F7`), selecione o formulário → `F4` → configure:
+   - `Text` = `MarketFlow | Produtos e estoque`
+   - `ClientSize` = `846; 570` | `MinimumSize` = `862; 609`
+   - Evento `⚡ Shown` → **`FormProdutos_Shown`**
 
-Execute com **`F5`** e comprove:
-1. **Lista vazia válida:** busque `"zzzzz"` → grade vazia sem exceção.
-2. **Consultas especiais:** teste `"arr"`, `"000123"`, busca vazia (ordenada por nome até 200), `"%"` e um apóstrofo `'` (confirmando SQL seguro!).
-3. **Falha de rede vs Permissão negada:** compare queda de rede (mensagem amigável) com chamada de `ProdutoService.ListarAsync` usando sessão de `Caixa` (`UnauthorizedAccessException` antes de tocar no banco).
+### Passo 2 — Arrastar os Controles da Área de Busca e Grade
 
-[Anterior: Aula 16](16-Modelo-de-Produtos.md) · [Próxima: Aula 18 — Cadastro, edição e inativação](18-Cadastro-de-Produtos.md) · [Índice](README.md)
+| Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
+| --- | --- | --- | --- |
+| `Label` | `lblBusca` | `Text = Nome ou código`; `TabIndex = 0` | *(nenhum)* |
+| `TextBox` | `txtBusca` | `MaxLength = 120`; `Anchor = Top, Left, Right`; `TabIndex = 1` | *(nenhum)* |
+| `Button` | `btnBuscar` | `Text = Buscar`; `Anchor = Top, Right`; `TabIndex = 2` | `Click` → `btnBuscar_Click` |
+| `DataGridView` | `dgvProdutos` | `ReadOnly = True`; `AllowUserToAddRows = False`; `AllowUserToDeleteRows = False`; `MultiSelect = False`; `RowHeadersVisible = False`; `SelectionMode = FullRowSelect`; `AutoSizeColumnsMode = Fill`; `Anchor = Top, Bottom, Left, Right`; `TabIndex = 3` | *(nenhum)* |
 
-## Atividades por conceito
+### Passo 3 — Configurar as 5 Colunas de `dgvProdutos` no Editor Visual do VS 2022
+Clique na setinha **`▶`** no canto superior direito da `dgvProdutos` → **Editar Colunas...** → clique em **Adicionar...** para cada linha abaixo:
 
-Realize as atividades da [aula 17 no caderno complementar](ATIVIDADES-POR-CONCEITO.md#aula-17). Cada conceito tem enunciado e critério de aceite. Reúna as evidências em uma entrega por aula, usando os IDs no [caderno de evidências](CADERNO-DE-EVIDENCIAS.md). Essas tarefas integram a prática e a verificação já previstas no encontro.
+| `(Name)` | Tipo da Coluna | `HeaderText` | `DataPropertyName` | `DefaultCellStyle.Format` |
+| --- | --- | --- | --- | --- |
+| `colCodigo` | `DataGridViewTextBoxColumn` | `Código` | `Codigo` | *(padrão)* |
+| `colNome` | `DataGridViewTextBoxColumn` | `Nome` | `Nome` | *(padrão)* |
+| `colPreco` | `DataGridViewTextBoxColumn` | `Preço` | `Preco` | **`C2`** |
+| `colEstoque` | `DataGridViewTextBoxColumn` | `Estoque` | `Estoque` | *(padrão)* |
+| `colAtivo` | **`DataGridViewCheckBoxColumn`** | `Ativo` | `Ativo` | *(padrão)* |
+
+### Arquivo 4: `Views/FormProdutos.cs` (Etapa de Consulta — Aula 17)
+```csharp
+using MarketFlowApp.Models.Dtos;
+using MarketFlowApp.Services;
+using MarketFlowApp.Views.Helpers;
+
+namespace MarketFlowApp.Views;
+
+public partial class FormProdutos : FormBase
+{
+    private readonly SessaoUsuario _sessao = null!;
+    private readonly ProdutoService _produtos = null!;
+
+    public FormProdutos()
+    {
+        InitializeComponent();
+        dgvProdutos.AutoGenerateColumns = false;
+    }
+
+    public FormProdutos(SessaoUsuario sessao, ProdutoService produtos) : this()
+    {
+        AutorizacaoService.ExigirAdministrador(sessao);
+        _sessao = sessao;
+        _produtos = produtos;
+    }
+
+    private async Task AtualizarListaAsync()
+    {
+        dgvProdutos.DataSource = (await _produtos.ListarAsync(_sessao, txtBusca.Text)).ToList();
+    }
+
+    private async void FormProdutos_Shown(object? sender, EventArgs e) =>
+        await ExecutorSeguroUi.ExecutarAsync(this, AtualizarListaAsync);
+
+    private async void btnBuscar_Click(object? sender, EventArgs e) =>
+        await ExecutorSeguroUi.ExecutarAsync(this, AtualizarListaAsync);
+}
+```
+
+### Passo 4 — Conectar em `FormMenuAdmin.cs` e `Program.cs` (`A17.05`)
+1. No Designer de `FormMenuAdmin.cs`, altere `btnProdutos.Enabled` para **`True`**.
+2. Em **`Views/FormMenuAdmin.cs`**, mantenha `_sessao` e o construtor vazio. Acrescente `_produtos` e substitua o construtor que recebe `SessaoUsuario` e o evento `btnProdutos_Click` pelo bloco abaixo:
+   ```csharp
+   private readonly ProdutoService _produtos = null!;
+
+   public FormMenuAdmin(SessaoUsuario sessao, ProdutoService produtos) : this()
+   {
+       AutorizacaoService.ExigirAdministrador(sessao);
+       _sessao = sessao;
+       _produtos = produtos;
+       lblBoasVindas.Text = $"Olá, {sessao.Username}";
+   }
+
+   private void btnProdutos_Click(object? sender, EventArgs e)
+   {
+       using var janela = new FormProdutos(_sessao, _produtos);
+       janela.ShowDialog(this);
+   }
+   ```
+3. Em **`Program.cs`**, crie `var produtos = new ProdutoRepository(banco);` e `var produtoService = new ProdutoService(produtos);`, passando `produtoService` para `new FormMenuAdmin(sessao, produtoService)`.
+
+---
+
+## 4. Testes Obrigatórios e Erros Comuns (`A17.01`–`A17.05`)
+
+Teste com **`F5`** como Administrador:
+1. **Tabela vazia:** grade abre limpa sem exceção.
+2. **Após rodar `004-seed-laboratorio-opcional.sql`:** busque `arr`, `CAFÉ`, `A01`, busca vazia, `%`, `_` e apóstrofo `'` — confirmando que caracteres especiais são tratados como texto literal.
+3. **Falha de conexão vs Acesso negado:** compare parar o MySQL no XAMPP (aviso amigável) com chamar `produtoService.ListarAsync(sessaoCaixa, "")` (`UnauthorizedAccessException` antes de tocar no banco).
+
+| Erro / Sintoma | Causa provável | Como resolver |
+| --- | --- | --- |
+| **Colunas aparecem duplicadas na grade (`Id`, `EhNovo`, etc.)** | Faltou `dgvProdutos.AutoGenerateColumns = false;` no construtor. | Coloque `dgvProdutos.AutoGenerateColumns = false;` logo após `InitializeComponent()` em `FormProdutos.cs`. |
+| **Coluna aparece em branco** | Erro de digitação em `DataPropertyName` (ex.: `NomeProduto` em vez de `Nome`). | Confira os 5 nomes exatos das propriedades de `Produto` no Editor de Colunas. |
+
+Registre todas as evidências da [Aula 17 no Caderno de Atividades](ATIVIDADES-POR-CONCEITO.md#aula-17) no [Caderno de Evidências](CADERNO-DE-EVIDENCIAS.md).
+
+[Anterior: Aula 16 — Modelo de produtos](16-Modelo-de-Produtos.md) · [Próxima: Aula 18 — Cadastro, edição e inativação](18-Cadastro-de-Produtos.md) · [Índice](README.md)

@@ -398,7 +398,7 @@ Em quase todo CRUD Windows Forms (`FormProdutos`, `FormCaixa`, `FormRelatorio`),
 Por padrão, a `DataGridView` permite que o usuário digite direto dentro das células e mostra uma linha vazia extra com `*` no final. Em sistemas comerciais, configuramos estas **6 propriedades** para garantir controle total:
 
 ```csharp
-// Configuração padrão (exatamente o que o helper Ui.Grade fará na Aula 17):
+// Configuração padrão (exatamente o padrão usado em FormProdutos na Aula 17):
 dgvProdutos.ReadOnly = true;                                         // Impede edição solta na célula
 dgvProdutos.AllowUserToAddRows = false;                              // Remove a linha vazia '*' do final
 dgvProdutos.AllowUserToDeleteRows = false;                           // Evita apagar com a tecla Delete
@@ -453,7 +453,7 @@ Arrastar controles soltos em posições fixas `(X, Y)` funciona em telas pequena
 | **`ProgressBar`** | Barra de progresso (`Style = ProgressBarStyle.Marquee` para espera indeterminada ou `Minimum`/`Maximum`/`Value`). | Indicar carregamento ou exportação demorada. |
 
 ```csharp
-// Exemplo prático: FlowLayoutPanel vertical + barra horizontal aninhada (padrão do MarketFlow!)
+// Exemplo prático: FlowLayoutPanel vertical + barra horizontal aninhada (exemplo separado do MarketFlow)
 var painelPrincipal = new FlowLayoutPanel
 {
     Dock = DockStyle.Fill,
@@ -515,7 +515,7 @@ if (string.IsNullOrWhiteSpace(txtNome.Text))
 
 ## 3. Roteiro de Construção Guiada: Laboratório WFA + Mini-CRUD em Memória (`A10.01`–`A10.05`)
 
-Antes de conectar banco de dados, você vai construir um pequeno **Laboratório de Componentes WFA** em um projeto separado no Visual Studio 2022 para praticar **todos os controles juntos** em um fluxo completo de **CRUD em memória** (*Create, Read, Update, Delete*). *(Assim sua solução `Supermercado` da Aula 09 permanece intacta e limpa para a Aula 11!)*
+Antes de conectar banco de dados, você vai construir um pequeno **Laboratório de Componentes WFA** em um projeto separado no Visual Studio 2022 para praticar **todos os controles juntos** em um fluxo completo de **CRUD em memória** (*Create, Read, Update, Delete*). *(Assim sua solução `MarketFlow` da Aula 09 permanece intacta e limpa para a Aula 11!)*
 
 ### Passo 1 — Criar o Projeto de Laboratório no Visual Studio 2022
 1. Abra o Visual Studio 2022 → **Criar um novo projeto** → **Aplicativo do Windows Forms** (C#, .NET moderno — **sem** `.NET Framework`).
@@ -581,7 +581,7 @@ Abra o código de `Form1.cs` (`F7`) e construa os seguintes elementos:
 
 ### Código Completo e 100% Compilável do Laboratório (`ProdutoDemo.cs` + `Form1.cs`)
 
-Para você conferir cada detalhe, testar imediatamente ou comparar com o que montou pelo Designer, veja abaixo a implementação completa do laboratório (em código limpo, sem depender do `.Designer.cs`, bastando criar os dois arquivos no projeto `LabComponentesWFA` e compilar com **`F5`**!):
+Para conferir o mini-CRUD escrito inteiramente em código, use uma segunda cópia do projeto `LabComponentesWFA` fora da solução MarketFlow. Nessa cópia, mantenha o `Program.cs` do modelo com `Application.Run(new Form1());`, remova os arquivos `Form1.Designer.cs` e `Form1.resx` gerados e substitua `Form1.cs` e `ProdutoDemo.cs` pelos blocos abaixo. Execute com **F5**. Preserve o projeto que você montou pelo Designer para praticar a associação de eventos.
 
 #### Arquivo 1: `ProdutoDemo.cs`
 
@@ -640,8 +640,6 @@ public partial class Form1 : Form
     public Form1()
     {
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("pt-BR");
-        InitializeComponent();
-
         // Configuração do Form:
         Text = "Laboratório WFA — Mini-CRUD de Produtos";
         ClientSize = new Size(920, 680);
@@ -866,6 +864,8 @@ Execute com **`F5`** no Visual Studio 2022 e comprove cada comportamento antes d
 | Usuário consegue apagar linha ou digitar na `DataGridView` | Propriedades padrão da grade não foram travadas. | Configure `ReadOnly = true`, `AllowUserToAddRows = false` e `AllowUserToDeleteRows = false`. |
 
 [Anterior: Aula 09](09-Configuracao-Ambiente.md) · [Próxima: Aula 11 — Interface de login do MarketFlow](11-Criando-Interface-Login.md) · [Índice](README.md)
+
+O laboratório desta aula é separado da solução MarketFlow. No projeto, use a pasta `Views`, herde [FormBase](src/MarketFlowApp/Views/FormBase.cs) e aplique os prefixos `txt`, `num`, `cmb` e `dgv`. Em cada tela do MarketFlow, a configuração fica no Designer e os eventos ficam na classe principal.
 
 ## Atividades por conceito
 

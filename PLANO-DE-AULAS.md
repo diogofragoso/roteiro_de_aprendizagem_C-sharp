@@ -18,7 +18,7 @@
 
 - Antes da **Aula 01**, o professor prepara o **Visual Studio 2022 Community** com a carga de trabalho *Desenvolvimento para desktop com .NET* e o **.NET SDK** compatível.
 - A [Aula 09](09-Configuracao-Ambiente.md) revisita o ambiente ao criar a solução Windows Forms.
-- Defina com a turma antes da **Aula 12**: **Neon/PostgreSQL** (trilha principal) ou [**MySQL/MariaDB pelo XAMPP**](INTEGRACAO-MYSQL-XAMPP.md). Os checkpoints e o runner de integração existentes no repositório usam PostgreSQL.
+- Prepare [MySQL/MariaDB pelo XAMPP](INTEGRACAO-MYSQL-XAMPP.md) antes da **Aula 12**.
 
 ---
 
@@ -48,18 +48,18 @@
 | 06 | M2 — POO | `List<T>`, composição `ItemDeCompra` + `Produto`, subtotal calculado (`=>`) e total `60,30` |
 | 07 | M2 — POO | `namespace`, `interface`, injeção pelo construtor, herança (`virtual`/`override`) e polimorfismo |
 | 08 | M3 — WinForms | Regra no serviço e substituição real de repositório em memória por contrato |
-| 09 | M3 — WinForms | Solução `Supermercado` e `SupermercadoApp` organizados em 5 pastas compilando |
+| 09 | M3 — WinForms | Solução `MarketFlow` e `MarketFlowApp` organizados em 5 pastas compilando |
 | 10 | M3 — WinForms | Laboratório WFA (`LabComponentesWFA`): todos os controles essenciais e Mini-CRUD em memória com `DataGridView` |
 | 11 | M3 — WinForms | Tela `FormLogin` no Designer com `Name`/`Text`, senha oculta, Tab/Enter e validação visual |
-| 12 | M4 — Dados/Seg. | Tabela `usuario` criada (Neon ou XAMPP) e restrições testadas em tabela temporária |
-| 13 | M4 — Dados/Seg. | `Banco.cs` com pool e botão de diagnóstico `SELECT 1` assíncrono sem travar a janela |
+| 12 | M4 — Dados/Seg. | Tabela `usuario` criada no XAMPP e restrições testadas em tabela temporária |
+| 13 | M4 — Dados/Seg. | `ConfiguracaoBanco` e `BancoDados` com pool e botão de diagnóstico `SELECT 1` assíncrono sem travar a janela |
 | 14 | M4 — Dados/Seg. | Admin criado com hash+salt; login verificando senha correta, incorreta e inexistente |
 | 15 | M4 — Dados/Seg. | Menus separados por perfil, autorização no serviço e ciclo limpo de troca de usuário |
 | 16 | M5 — PDV / CRUD | Script 002 executado; `ProdutoService` validado com Fake em memória contando chamadas |
-| 17 | M5 — PDV / CRUD | Grade `DataGridView` consultando nome/código (`ILIKE`/`LIMIT 200`), inclusive lista vazia |
-| 18 | M5 — PDV / CRUD | Incluir, editar por `DataBoundItem`, recusar duplicidade (`23505`) e inativar logicamente |
+| 17 | M5 — PDV / CRUD | Grade `DataGridView` consultando nome/código (`LOWER`/`LIKE`/`LIMIT 200`), inclusive lista vazia |
+| 18 | M5 — PDV / CRUD | Incluir, editar por `DataBoundItem`, recusar duplicidade (`1062`) e inativar logicamente |
 | 19 | M5 — PDV / CRUD | Reposição com incremento atômico no SQL e histórico gravados na mesma transação |
-| 20 | M5 — PDV / CRUD | Carrinho em memória agrupando itens (`AsReadOnly`, `with`, `checked`) sem alterar banco |
+| 20 | M5 — PDV / CRUD | Carrinho em memória agrupando itens (`AsReadOnly`, `checked`) sem alterar banco |
 | 21 | M5 — PDV / CRUD | Script 003; venda atômica com `Guid`, `FOR UPDATE`, disputa pelo último item e rollback real |
 | 22 | M5 — PDV / CRUD | Pagamento simulado, troco, `FormClosing` e reconciliação de tentativa pendente |
 | 23 | M6 — Entrega | Relatório por intervalo semiaberto UTC com conferência de fronteiras e totalização |

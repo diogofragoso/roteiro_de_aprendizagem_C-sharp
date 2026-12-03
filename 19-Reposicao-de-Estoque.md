@@ -1,139 +1,140 @@
-# Aula 19 — Reposição de Estoque com Transação Atômica e Auditoria
+# Aula 19 — Reposição de Estoque com Transação Atômica (`MySqlTransaction`) e Auditoria
 
-**Duração:** 3h30. **Pré-requisito:** [Aula 18](18-Cadastro-de-Produtos.md) e ao menos um produto ativo cadastrado. **Entrega:** operação de reposição que incrementa `produto.estoque` atomicamente no SQL e registra a entrada em `movimento_estoque` dentro da mesma transação, atribuindo o administrador autenticado como responsável (`A19.01`–`A19.05`).
+**Duração:** 3h30. **Pré-requisito:** [Aula 18](18-Cadastro-de-Produtos.md) e ao menos um produto ativo cadastrado. **Entrega:** operação de reposição que incrementa `produto.estoque` atomicamente no SQL e grava a entrada em `movimento_estoque` na mesma transação InnoDB, atribuindo o administrador autenticado como responsável (`A19.01`–`A19.05`).
 
 | Bloco | Minutos | Atividade |
 | --- | ---: | --- |
 | Retomada | 15 | Conferir saldo inicial `0` dos produtos cadastrados na Aula 18 |
-| Explicação | 30 | Transação ACID, rollback automático no descarte e incremento atômico (`estoque + @q`) |
-| Construção | 60 | Implementar `ReporAsync` no contrato, repositório transacional e serviço |
+| Explicação | 30 | Transação ACID (`MySqlTransaction`), rollback automático e incremento atômico (`estoque + @qtd`) |
+| Construção | 60 | Implementar `ReporEstoqueAsync` e `RegistrarMovimentoAsync` no repositório e serviço |
 | Intervalo | 15 | Pausa |
-| Prática | 60 | Adicionar o bloco de reposição em `FormProdutos` e auditar no SQL Editor |
-| Entrega | 30 | Demonstrar conciliação matemática (`+10` + `+3` = `13`) e recusas (`A19.01`–`A19.05`) |
+| Prática | 60 | Adicionar os controles de reposição em `FormProdutos` no Designer e auditar no phpMyAdmin |
+| Entrega | 30 | Comprovar conciliação matemática (`+10` + `+3` = `13`), recusas e rollback |
 
 ---
 
 ## 1. Dois Problemas Críticos Que Esta Aula Resolve
 
-### 1.1 Transação ACID (`BeginTransactionAsync` + `CommitAsync`) (`A19.02`)
-Uma reposição grava em **duas tabelas** (`UPDATE produto` + `INSERT movimento_estoque`). Sem transação, uma queda de rede entre os dois comandos aumentaria o saldo sem deixar auditoria!
-Com transação: **ou os dois confirmam juntos no `CommitAsync()`, ou nenhum é gravado** (se houver qualquer exceção antes do `CommitAsync()`, o `await using var transacao` dispara **Rollback automático**!).
-
-> [!IMPORTANT]
-> **Regra de ouro em Npgsql:** todos os comandos da transação precisam receber **a mesma `conexao` e a mesma `transacao`** (`new NpgsqlCommand(sql, conexao, transacao)`). Chamar `banco.CreateCommand(...)` criaria comandos **fora** da transação!
+### 1.1 Transação ACID no InnoDB (`BeginTransactionAsync` + `CommitAsync`) (`A19.02`)
+Uma reposição escreve em **duas tabelas** (`UPDATE produto` e `INSERT INTO movimento_estoque`). Sem transação, uma falha entre os dois comandos aumentaria o estoque sem deixar registro de quem repôs!
+Com `await using var transacao = await conexao.BeginTransactionAsync();`:
+- **Todos os comandos** recebem a **mesma `conexao` e a mesma `transacao`** (`new MySqlCommand(sql, conexao, transacao)`).
+- Se qualquer erro acontecer antes de `await transacao.CommitAsync();`, o descarte `await using` executa **ROLLBACK automático**, devolvendo as duas tabelas ao estado exato anterior!
 
 ### 1.2 Incremento Atômico no SQL vs Perda de Atualização (*Lost Update*) (`A19.01`)
-Com saldo inicial `0`, se dois administradores repõem `+10` e `+3` ao mesmo tempo:
-- **❌ Errado (somar no C# e gravar `SET estoque = @novo`):** ambos leem `0`; A grava `10`; B grava `3` → **10 unidades sumiram!**
-- **✅ Correto (incremento atômico no SQL):** `UPDATE produto SET estoque = estoque + @q WHERE id = @id AND ativo` → o banco trava a linha, soma `+10` (`10`) e depois soma `+3` (**`13`**)!
+Com saldo inicial `0`, se dois administradores repõem `+10` e `+3` no mesmo instante:
+- **❌ Errado (somar no C# e enviar `SET estoque = @novo`):** ambos leem `0`; A grava `10`; B grava `3` → **10 unidades sumiram!**
+- **✅ Certo (incremento atômico no SQL):** `UPDATE produto SET estoque = estoque + @qtd WHERE id = @id AND ativo = 1 AND estoque <= 2147483647 - @qtd` → o InnoDB bloqueia a linha, soma `+10` (`10`) e depois soma `+3` (**`13`**), além de proteger contra estouro de `INT`!
 
 ---
 
-## 2. Código Completo e Compilável desta Etapa (4 Trechos)
+## 2. Código Completo e Compilável desta Etapa
 
-### Passo 1 — Contrato `Repositories/IProdutoRepository.cs` e Serviço `Services/ProdutoService.cs`
+### Passo 1 — Evoluir `Repositories/IProdutoRepository.cs` e `Services/ProdutoService.cs`
 
 ```csharp
-// Em Repositories/IProdutoRepository.cs:
-Task ReporAsync(int id, int quantidade, int usuarioId);
+// Em Repositories/IProdutoRepository.cs (adicione esta assinatura):
+Task ReporEstoqueAsync(int id, int quantidade, int usuarioId);
+```
 
-// Em Services/ProdutoService.cs:
-public Task ReporAsync(Sessao sessao, int id, int quantidade)
+```csharp
+// Em Services/ProdutoService.cs (adicione este método):
+public Task ReporEstoqueAsync(SessaoUsuario sessao, int id, int quantidade)
 {
-    Permissoes.ExigirAdministrador(sessao);
-    if (quantidade <= 0)
-        throw new ArgumentException("Reposição deve ser maior que zero.");
-
-    // O usuarioId vem SEMPRE da Sessao autenticada, nunca de um campo digitado na tela!
-    return produtos.ReporAsync(id, quantidade, sessao.Id);
+    AutorizacaoService.ExigirAdministrador(sessao);
+    ArgumentOutOfRangeException.ThrowIfNegativeOrZero(id);
+    ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantidade);
+    // O usuarioId vem SEMPRE da SessaoUsuario autenticada, nunca de um campo digitado na tela!
+    return _produtos.ReporEstoqueAsync(id, quantidade, sessao.Id);
 }
 ```
 
 ### Passo 2 — Implementação Transacional em `Repositories/ProdutoRepository.cs`
 
+Adicione estes dois métodos em **`Repositories/ProdutoRepository.cs`** (`RegistrarMovimentoAsync` é `internal static` porque será reutilizado por `VendaRepository` na Aula 21!):
+
 ```csharp
-public async Task ReporAsync(int id, int quantidade, int usuarioId)
+public async Task ReporEstoqueAsync(int id, int quantidade, int usuarioId)
 {
-    // 1. Abre conexão dedicada do Pool e inicia a transação:
-    await using var conexao = await banco.OpenConnectionAsync();
+    var movimento = new MovimentoEstoque(id, usuarioId, quantidade, "Reposicao");
+    await using var conexao = await _banco.OpenConnectionAsync();
     await using var transacao = await conexao.BeginTransactionAsync();
 
-    // 2. Comando 1 — Incremento atômico no SQL (passando conexao E transacao!):
-    await using var atualizar = new NpgsqlCommand("""
-        UPDATE produto
-        SET estoque = estoque + @q
-        WHERE id = @id AND ativo
+    await using var atualizar = new MySqlCommand("""
+        UPDATE produto SET estoque = estoque + @qtd
+        WHERE id = @id AND ativo = 1 AND estoque <= 2147483647 - @qtd
         """, conexao, transacao);
-    atualizar.Parameters.AddWithValue("q", quantidade);
     atualizar.Parameters.AddWithValue("id", id);
-
+    atualizar.Parameters.AddWithValue("qtd", quantidade);
     if (await atualizar.ExecuteNonQueryAsync() != 1)
-        throw new InvalidOperationException("Produto inexistente ou inativo.");
+        throw new InvalidOperationException("Produto inexistente, inativo ou com limite de estoque atingido.");
 
-    // 3. Comando 2 — Registro de auditoria na MESMA conexao e transacao:
-    await using var movimento = new NpgsqlCommand("""
-        INSERT INTO movimento_estoque(produto_id, usuario_id, quantidade, motivo)
-        VALUES (@id, @usuario, @q, 'Reposicao')
-        """, conexao, transacao);
-    movimento.Parameters.AddWithValue("id", id);
-    movimento.Parameters.AddWithValue("usuario", usuarioId);
-    movimento.Parameters.AddWithValue("q", quantidade);
-    await movimento.ExecuteNonQueryAsync();
-
-    // 4. Confirmação única (se qualquer linha acima falhar, o await using faz ROLLBACK!):
+    await RegistrarMovimentoAsync(conexao, transacao, movimento);
     await transacao.CommitAsync();
+}
+
+internal static async Task RegistrarMovimentoAsync(MySqlConnection conexao, MySqlTransaction transacao,
+    MovimentoEstoque movimento)
+{
+    await using var cmd = new MySqlCommand("""
+        INSERT INTO movimento_estoque(produto_id, usuario_id, quantidade, motivo)
+        VALUES (@produto, @usuario, @qtd, @motivo)
+        """, conexao, transacao);
+    cmd.Parameters.AddWithValue("produto", movimento.ProdutoId);
+    cmd.Parameters.AddWithValue("usuario", movimento.UsuarioId);
+    cmd.Parameters.AddWithValue("qtd", movimento.Quantidade);
+    cmd.Parameters.AddWithValue("motivo", movimento.Motivo);
+    await cmd.ExecuteNonQueryAsync();
 }
 ```
 
-### Passo 3 — Bloco de Reposição em `Views/FormProdutos.cs`
+### Passo 3 — Adicionar os 3 Controles de Reposição em `Views/FormProdutos` pelo Designer (`Shift+F7`)
 
-Ajuste a altura de `Ui.Preparar(this, "Administração — Produtos e estoque", 960, 900)` e adicione este bloco **logo antes** da linha `Shown += ...` no construtor de `FormProdutos.cs`:
+Abaixo dos botões CRUD (`btnNovo`..`btnInativar`), arraste os 3 controles finais da tela de produtos:
+
+| Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
+| --- | --- | --- | --- |
+| `Label` | `lblReposicao` | `Text = Unidades para repor`; `Anchor = Bottom, Left`; `TabIndex = 15` | *(nenhum)* |
+| `NumericUpDown` | `numQtdReposicao` | `Minimum = 1`; `Maximum = 2147483647`; `Value = 1`; `DecimalPlaces = 0`; `ThousandsSeparator = True`; `Anchor = Bottom, Left`; `TabIndex = 16` | *(nenhum)* |
+| `Button` | `btnRepor` | `Text = Repor seleção`; `Anchor = Bottom, Left`; `TabIndex = 17` | `Click` → `btnRepor_Click` |
+
+### Passo 4 — Evento `btnRepor_Click` em `Views/FormProdutos.cs`
+
+Adicione este manipulador dentro de **`Views/FormProdutos.cs`**:
 
 ```csharp
-p.Controls.Add(Ui.Rotulo("Quantidade para repor no produto selecionado"));
-
-// NumericUpDown INTEIRO (DecimalPlaces = 0, Minimum = 1 — contraste com o de preço na Aula 10!):
-var quantidade = new NumericUpDown
+private async void btnRepor_Click(object? sender, EventArgs e)
 {
-    Minimum = 1,
-    Maximum = 1000000,
-    Value = 1,
-    Width = 180
-};
-p.Controls.Add(quantidade);
-
-Ui.Botao(p, "Registrar reposição", async (sender, _) =>
-{
-    var b = (Button)sender!;
-    b.Enabled = false;
-    try
+    if (Selecionado is not { Ativo: true } produto)
     {
-        await Ui.ExecutarAsync(async () =>
-        {
-            await produtos.ReporAsync(sessao, Selecionado().Id, (int)quantidade.Value);
-            await Carregar(); // Atualiza a grade mostrando o novo saldo!
-        });
+        MessageBox.Show(this, "Selecione um produto ativo.");
+        return;
     }
-    finally { b.Enabled = true; }
-});
+    await ExecutorSeguroUi.ExecutarAsync(this, async () =>
+    {
+        await _produtos.ReporEstoqueAsync(_sessao, produto.Id, (int)numQtdReposicao.Value);
+        numQtdReposicao.Value = 1;
+        await AtualizarListaAsync();
+    });
+}
 ```
 
 ---
 
-## 3. Auditoria Matemática no Banco e Verificação (`A19.01`–`A19.05`)
+## 3. Conciliação de Auditoria no phpMyAdmin e Testes Obrigatórios (`A19.01`–`A19.05`)
 
-1. **Teste na tela (`F5`):** cadastre um produto novo (saldo `0`), tente repor sem selecionar nada (recusado), depois selecione-o e reponha **`10`** e em seguida **`3`** → saldo na grade vai para **`13`**.
-2. **Conciliação no SQL Editor (`A19.03`):**
+1. **Conciliação matemática (`A19.01` e `A19.03`):** selecione um produto ativo com saldo `0`, reponha **`10`** e depois reponha **`3`** → a grade exibe **`13`**. Confira no phpMyAdmin:
    ```sql
-   SELECT id, codigo, estoque FROM produto ORDER BY id;
-   SELECT produto_id, usuario_id, quantidade, motivo, criado_em
-   FROM movimento_estoque ORDER BY id;
+   USE marketflow_db;
+   SELECT p.codigo, p.estoque, m.quantidade, m.motivo, u.username, m.criado_em
+   FROM movimento_estoque m
+   JOIN produto p ON p.id = m.produto_id
+   JOIN usuario u ON u.id = m.usuario_id
+   ORDER BY m.id;
    ```
-   Confirme que o saldo é `13`, existem exatamente dois movimentos (`+10` e `+3`) e o `usuario_id` é o administrador conectado!
-3. **Testes de recusa (`A19.04`):** quantidade `0`/negativa, produto inativo e sessão de `Caixa` são recusados sem alterar saldo nem gravar histórico.
+   A soma das quantidades em `movimento_estoque` (`+10` + `+3` = `13`) bate exatamente com `produto.estoque` e aponta para o administrador logado!
+2. **Recusas (`A19.04`–`A19.05`):** teste clicar em **Repor seleção** sobre um produto inativo (recusado na tela e também bloqueado por `AND ativo = 1` no SQL), e valide no serviço que quantidade `0`/`-1` e sessão de `Caixa` são recusadas sem alterar o banco.
 
-[Anterior: Aula 18](18-Cadastro-de-Produtos.md) · [Próxima: Aula 20 — Carrinho do caixa](20-Carrinho-do-Caixa.md) · [Índice](README.md)
+Registre todas as evidências da [Aula 19 no Caderno de Atividades](ATIVIDADES-POR-CONCEITO.md#aula-19) no [Caderno de Evidências](CADERNO-DE-EVIDENCIAS.md).
 
-## Atividades por conceito
-
-Realize as atividades da [aula 19 no caderno complementar](ATIVIDADES-POR-CONCEITO.md#aula-19). Cada conceito tem enunciado e critério de aceite. Reúna as evidências em uma entrega por aula, usando os IDs no [caderno de evidências](CADERNO-DE-EVIDENCIAS.md). Essas tarefas integram a prática e a verificação já previstas no encontro.
+[Anterior: Aula 18 — Cadastro de produtos](18-Cadastro-de-Produtos.md) · [Próxima: Aula 20 — Carrinho do caixa](20-Carrinho-do-Caixa.md) · [Índice](README.md)

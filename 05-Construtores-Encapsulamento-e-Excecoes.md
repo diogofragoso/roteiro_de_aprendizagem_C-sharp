@@ -366,6 +366,8 @@ No projeto **`Aula05Encapsulamento`**, complete e entregue:
 
 [Anterior: Aula 04](04-Classes-Objetos-e-Referencias.md) · [Próxima: Aula 06 — Composição, coleções e subtotal](06-Composicao-Colecoes-e-Subtotal.md) · [Índice](README.md)
 
+Na referência, [Produto.AtualizarCadastro](src/MarketFlowApp/Models/Produto.cs) valida antes de atribuir `Codigo`, `Nome` e `Preco`. Use o depurador para prever o estado de um produto após uma edição inválida.
+
 ## Atividades por conceito
 
 Realize as atividades da [aula 05 no caderno complementar](ATIVIDADES-POR-CONCEITO.md#aula-05). Cada conceito tem enunciado e critério de aceite. Reúna as evidências em uma entrega por aula, usando os IDs no [caderno de evidências](CADERNO-DE-EVIDENCIAS.md). Essas tarefas integram a prática e a verificação já previstas no encontro.

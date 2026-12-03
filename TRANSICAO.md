@@ -1,16 +1,9 @@
-# Transição para Quem Concluiu uma Versão Antiga do Roteiro
+# Transição para o MarketFlow em .NET 8
 
-A versão histórica antiga terminava no login e usava tabelas `TipoUsuario` e `Usuario`, cargo "Gerente", senha aberta e conexão dentro do repositório. A trilha unificada atual (**25 aulas** no **Visual Studio 2022**) usa um único vocabulário (**Administrador** e **Caixa**), tabelas SQL em minúsculas e `senha_hash`.
+Guarde uma cópia dos exercícios e dos dados existentes. Crie uma base local vazia seguindo a [Aula 12](12-Criando-Banco-Dados-MySQL.md). Os scripts 000 a 003 são scripts de criação. Uma migração de dados anteriores exige um plano de importação separado.
 
-Faça esta preparação antes de retomar na [Aula 14](14-Autenticacao-Segura.md) (ela equivale à recuperação das Aulas 12 e 13).
-
-1. Guarde uma cópia do código antigo. Remova credenciais de arquivos versionados e troque no Neon qualquer senha de banco que tenha sido publicada. Excluir uma linha de código não retira o segredo do histórico do Git.
-2. Crie no Neon uma **branch didática separada** para a turma (ou um banco local limpo no XAMPP). Confira nome da branch, banco e usuário antes de executar SQL. A tabela antiga `Usuario` sem aspas vira `usuario` no PostgreSQL e conflita com o novo nome.
-3. Siga a [Aula 12](12-Criando-Banco-Dados-Neon.md) no banco vazio. Não execute `DROP TABLE` em dados reais.
-4. Adote a estrutura de projeto da [Aula 09](09-Configuracao-Ambiente.md) e a conexão via variável `SUPERMERCADO_DB` da [Aula 13](13-Conectando-Banco-Dados.md), retirando qualquer string de conexão do repositório.
-5. Substitua o modelo antigo `Usuario` pelos tipos `Perfil`, `Credencial` e `Sessao` da [Aula 14](14-Autenticacao-Segura.md). A senha aberta deixa de existir no modelo retornado para a tela.
-6. Substitua `FazerLogin` pelo fluxo `FormLogin → AutenticacaoService → IUsuarioRepository`. O repositório busca pelo `username`; o serviço verifica o hash com `PasswordHasher`. Nunca mantenha `WHERE Senha = @senha`.
-7. Preserve o desenho do Designer da [Aula 11](11-Criando-Interface-Login.md): mantenha `FormLogin.Designer.cs`, `InitializeComponent`, `txtUsuario`, `txtSenha` e `btnLogin`, adaptando o construtor e o evento conforme a [Aula 14](14-Autenticacao-Segura.md).
-8. Prepare o primeiro administrador conforme a [Aula 14](14-Autenticacao-Segura.md) (`--preparar-admin`). Na [Aula 15](15-Sessao-e-Perfis.md) prepare uma conta `Caixa` de teste; na [Aula 24](24-Cadastro-de-Usuarios.md) você construirá a interface definitiva de cadastro de usuários.
-
-Ao concluir, registre: branch utilizada, login correto e incorreto, conexão fora do código e ausência de senha em texto puro. Não registre a senha nem a string de conexão no caderno.
+1. Organize a solução e o projeto de acordo com a [Aula 09](09-Configuracao-Ambiente.md). Abra com Visual Studio 2022 e .NET 8.
+2. Preserve o layout do formulário de login e ajuste o par `FormLogin.cs` / `FormLogin.Designer.cs`. Confira `txtUsuario`, `txtSenha` e `btnEntrar`, além do namespace `MarketFlowApp.Views`.
+3. Configure a conta técnica em `appsettings.local.json` ou `MARKETFLOW_DB`. Siga a [Aula 13](13-Conectando-Banco-Dados.md).
+4. Reconstrua as contas de teste com a [Aula 14](14-Autenticacao-Segura.md) e acompanhe as demais aulas na ordem do [índice](README.md). Use [os checkpoints](ensino/README.md) quando precisar retomar uma fase.
+5. Valide login, estoque, vendas e relatório usando [o roteiro manual](VALIDACAO-MANUAL.md).

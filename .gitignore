@@ -4,6 +4,6 @@
 *.user
 *.suo
 .env
-appsettings.Local.json
+appsettings.local.json
 artifacts/
 TestResults/

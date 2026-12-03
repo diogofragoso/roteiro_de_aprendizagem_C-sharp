@@ -527,6 +527,8 @@ Agora que você digitou, compilou e entendeu os 4 exemplos completos acima, orga
 
 [Anterior: Aula 03](03-Metodos-Parametros-e-Escopo.md) · [Próxima: Aula 05 — Construtores, encapsulamento e exceções](05-Construtores-Encapsulamento-e-Excecoes.md) · [Índice](README.md)
 
+Compare a classe do exercício com [Produto](src/MarketFlowApp/Models/Produto.cs). A referência mantém `Codigo`, `Nome` e `Preco` em cada instância e acrescenta controles de estado apresentados na Aula 05.
+
 ## Atividades por conceito
 
 Realize as atividades da [aula 04 no caderno complementar](ATIVIDADES-POR-CONCEITO.md#aula-04). Cada conceito tem enunciado e critério de aceite. Reúna as evidências em uma entrega por aula, usando os IDs no [caderno de evidências](CADERNO-DE-EVIDENCIAS.md). Essas tarefas integram a prática e a verificação já previstas no encontro.

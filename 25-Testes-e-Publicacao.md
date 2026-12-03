@@ -1,168 +1,456 @@
-# Aula 25 — Verificação Automatizada com Fakes, Roteiro Manual e Publicação no VS 2022
+# Aula 25 — Verificação Automatizada com Fakes, Roteiro Manual e Publicação no Visual Studio 2022
 
-**Duração:** 3h30. **Pré-requisito:** [Aula 24](24-Cadastro-de-Usuarios.md). **Entrega:** projeto console de verificações automatizadas com Fakes rodando suas próprias asserções (com prova de regressão), compilação `Release` limpa, roteiro manual conferido em dupla e executável autocontido (`win-x64`) funcionando fora do Visual Studio 2022 (`A25.01`–`A25.06`).
+**Duração:** 3h30. **Pré-requisito:** [Aula 24](24-Cadastro-de-Usuarios.md). **Entrega:** projeto console `MarketFlowApp.Verificacoes` criado na solução `MarketFlow.sln` executando todas as asserções offline (POO, polimorfismo, carrinho, serviços, configuração e construção dos 6 formulários), prova de regressão, roteiro manual em dupla e executável autocontido (`win-x64`) funcionando fora do Visual Studio 2022 (`A25.01`–`A25.06`).
 
 | Bloco | Minutos | Atividade |
 | --- | ---: | --- |
-| Retomada | 15 | Conferir o fluxo completo do MarketFlow e o escopo final da entrega |
-| Explicação | 30 | Pirâmide de testes (Build, Fakes, Integração, UI), `Release` vs `Debug` e publicação |
-| Construção | 60 | Construir e executar o projeto `SupermercadoApp.Verificacoes` + teste de regressão |
+| Retomada | 15 | Conferir o fluxo completo do MarketFlow rodando no VS 2022 + XAMPP |
+| Explicação | 30 | Pirâmide de verificação (Build, Fakes, Integração MySQL, UI), `Release` e RID `win-x64` |
+| Construção | 60 | Criar `MarketFlowApp.Verificacoes`, os 3 Fakes e a suíte de asserções + prova de regressão |
 | Intervalo | 15 | Pausa |
-| Prática | 60 | Executar roteiro manual em dupla, publicar pelo VS 2022 e rodar fora da IDE |
-| Entrega | 30 | Demonstrar executável, explicar transação/camadas e registrar limites conhecidos |
+| Prática | 60 | Executar roteiro manual em dupla, publicar pelo assistente do VS 2022 e rodar `.exe` |
+| Entrega | 30 | Demonstrar aplicativo fora da IDE, explicar uma transação/camada e registrar limites |
 
 ---
 
-## 1. O Que Cada Verificação Comprova — E o Que NÃO Comprova (`A25.01`)
+## 1. O Que Cada Camada de Verificação Comprova — E o Que NÃO Comprova (`A25.01`)
 
-| Camada de Verificação | O que comprova | O que **NÃO** comprova |
+| Camada | O que comprova | O que **NÃO** comprova |
 | --- | --- | --- |
-| **Build `Release`** | Sintaxe, tipos e contratos compatíveis. | Não comprova regras de negócio nem SQL. |
-| **Testes de Regra com Fakes** | Validações de `Carrinho`, `ProdutoService`, `AutenticacaoService`, `VendaService` e `Permissoes` em milissegundos, offline! | Não comprova `FOR UPDATE`, rollback PostgreSQL nem constraints SQL. |
-| **Integração no Banco** | Atomicidade (rollback após escrita), disputa concorrente, idempotência e intervalo UTC. | Não comprova teclado (`Tab`/`Enter`) nem layout visual. |
-| **Teste Manual de UI** | Usabilidade, teclado, mensagens amigáveis e execução fora da IDE. | Lento para repetir dezenas de fronteiras a cada alteração. |
+| **Build `Release`** | Sintaxe, tipos, `Nullable` e contratos compatíveis. | Não prova regras de negócio nem SQL. |
+| **Verificações com Fakes (Offline)** | Encapsulamento de `Produto`, `Carrinho`, `Venda`, polimorfismo `IFormaPagamento`, `AutenticacaoService`, `ProdutoService`, `VendaService` e construtores dos 6 formulários . | Não prova `GET_LOCK`, `FOR UPDATE`, rollback InnoDB nem constraints SQL. |
+| **Integração no MySQL (`--integracao`)** | Atomicidade, rollback após escrita, disputa pelo último item, idempotência concorrente e relatório UTC. | Não prova navegação pelo teclado (`Tab`/`Enter`) nem usabilidade visual. |
+| **Teste Manual em Dupla** | Fluxo visual no Windows, mensagens amigáveis, teclado e execução do `.exe` fora do VS 2022. | Lento para repetir dezenas de fronteiras a cada alteração no código. |
 
 ---
 
-## 2. `Debug` vs `Release`, RID (`win-x64`) e Publicação Autocontida (`A25.04`)
+## 2. Criando o Projeto `MarketFlowApp.Verificacoes` no Visual Studio 2022 (`A25.02`)
 
-- **`Release`:** ativa otimizações do compilador para entrega real.
-- **`win-x64` (RID):** Windows 64 bits.
-- **Autocontido (`Self-Contained`):** inclui o motor do .NET dentro da pasta publicada — roda em máquinas sem .NET Runtime instalado, mas a pasta inteira precisa ir junta (**nunca copie só o `.exe`!**) e exige republicação em atualizações de segurança do .NET.
+### Passo 1 — Adicionar o Novo Projeto à Solução `MarketFlow.sln`
+1. No **Gerenciador de Soluções**, clique com o botão direito na **Solução `MarketFlow`** → **Adicionar → Novo Projeto...**.
+2. Escolha **Aplicativo de Console** (C#, .NET 8) → nomeie **`MarketFlowApp.Verificacoes`** (defina **Local** como a pasta `tests` na raiz da solução; o modelo cria `tests/MarketFlowApp.Verificacoes`) → **Criar**.
+3. **PASSO OBRIGATÓRIO (`NU1201`):** dê duplo clique em **`MarketFlowApp.Verificacoes`** para abrir o `.csproj` e altere `<TargetFramework>` de `net8.0` para **`net8.0-windows`** (para poder referenciar o projeto Windows Forms `MarketFlowApp`!):
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+</Project>
+```
+
+4. Clique direito em **Dependências** de **`MarketFlowApp.Verificacoes`** → **Adicionar Referência de Projeto...** → marque **`MarketFlowApp`** → **OK**.
+5. Confirme que **`MarketFlowApp`** continua em negrito como **Projeto de Inicialização** padrão.
+6. Crie uma pasta **`Fakes`** dentro de `MarketFlowApp.Verificacoes`.
 
 ---
 
-## 3. Código Completo e Compilável do Projeto `SupermercadoApp.Verificacoes` (`A25.02`)
+## 3. Código Completo dos 3 Repositórios Fake (`Fakes/`) — Polimorfismo na Prática!
 
-### Passo 1 — Criar o Projeto e Ajustar o `.csproj` no Visual Studio 2022
-1. Botão direito na **Solução `Supermercado`** → **Adicionar → Novo Projeto...** → **Aplicativo de Console** (C#) → nomeie **`SupermercadoApp.Verificacoes`**.
-2. Dê duplo clique em `SupermercadoApp.Verificacoes` para editar o `.csproj` (para evitar erro `NU1201` ao referenciar um projeto Windows Forms!):
-   ```xml
-   <Project Sdk="Microsoft.NET.Sdk">
-     <PropertyGroup>
-       <OutputType>Exe</OutputType>
-       <TargetFramework>net8.0-windows</TargetFramework>
-       <UseWindowsForms>true</UseWindowsForms>
-       <ImplicitUsings>enable</ImplicitUsings>
-       <Nullable>enable</Nullable>
-     </PropertyGroup>
-   </Project>
-   ```
-   *(Use a mesma versão `.NET` do seu `SupermercadoApp`!)*
-3. Clique direito em **Dependências** de `SupermercadoApp.Verificacoes` → **Adicionar Referência de Projeto...** → marque **`SupermercadoApp`** → **OK**. *(Mantenha `SupermercadoApp` como Projeto de Inicialização padrão.)*
-
-### Passo 2 — `Program.cs` Completo de Verificações com Fakes (Compila e Executa Offline!)
-
+### Arquivo 1: `Fakes/FakeUsuarioRepository.cs`
 ```csharp
-using SupermercadoApp.Models;
-using SupermercadoApp.Repositories;
-using SupermercadoApp.Services;
+using MarketFlowApp.Models;
+using MarketFlowApp.Repositories;
 
-int aprovadas = 0;
+namespace MarketFlowApp.Verificacoes.Fakes;
 
-void Conferir(bool condicao, string descricao)
+internal sealed class FakeUsuarioRepository : IUsuarioRepository
 {
-    if (!condicao) throw new Exception($"FALHOU: {descricao}");
-    aprovadas++;
-    Console.WriteLine($"[OK] {descricao}");
-}
+    private readonly Dictionary<string, Usuario> _usuarios = new(StringComparer.Ordinal);
 
-async Task ExigirErroAsync<TEx>(Func<Task> acao, string descricao) where TEx : Exception
-{
-    try { await acao(); throw new Exception($"FALHOU (não lançou {typeof(TEx).Name}): {descricao}"); }
-    catch (TEx) { aprovadas++; Console.WriteLine($"[OK] {descricao}"); }
-}
+    public Task<Usuario?> BuscarAsync(string username) =>
+        Task.FromResult(_usuarios.GetValueOrDefault(username));
 
-var admin = new Sessao(1, "admin", Perfil.Administrador);
-var caixa = new Sessao(2, "caixa", Perfil.Caixa);
+    public Task CriarAsync(Usuario usuario)
+    {
+        var persistido = new Usuario(_usuarios.Count + 1, usuario.Username, usuario.SenhaHash, usuario.Perfil);
+        _usuarios.Add(usuario.Username, persistido);
+        return Task.CompletedTask;
+    }
 
-// 1. Verificação do Carrinho (agrupamento e total R$ 60,30):
-var carrinho = new Carrinho();
-var arroz = new Produto(1, "000123", "Arroz", 25.90m, 10, true);
-var feijao = new Produto(2, "000456", "Feijão", 8.50m, 10, true);
-carrinho.Adicionar(arroz, 1);
-carrinho.Adicionar(arroz, 1);
-carrinho.Adicionar(feijao, 1);
-Conferir(carrinho.Itens.Count == 2 && carrinho.Itens[0].Quantidade == 2 && carrinho.Total == 60.30m,
-    "Carrinho agrupa arroz (2) + feijão (1) = R$ 60,30");
+    public Task CriarPrimeiroAdministradorAsync(Usuario usuario)
+    {
+        if (_usuarios.Count > 0)
+            throw new InvalidOperationException("Já existe um usuário.");
+        return CriarAsync(usuario);
+    }
 
-// 2. Verificação de ProdutoService (regras de fronteira + autorização):
-var fakeProd = new FakeProdutoRepo();
-var prodSvc = new ProdutoService(fakeProd);
-await prodSvc.SalvarAsync(admin, 0, " 000123 ", " Arroz ", 25.90m);
-Conferir(fakeProd.ChamadasSalvar == 1, "Admin salva produto válido");
-await ExigirErroAsync<ArgumentException>(() => prodSvc.SalvarAsync(admin, 0, "000123", "Arroz", 0m),
-    "Recusa preço zero");
-await ExigirErroAsync<ArgumentException>(() => prodSvc.SalvarAsync(admin, 0, "000123", "Arroz", 1.999m),
-    "Recusa preço com 3 casas decimais");
-await ExigirErroAsync<UnauthorizedAccessException>(() => prodSvc.SalvarAsync(caixa, 0, "000123", "Arroz", 10m),
-    "Caixa é recusado em ProdutoService");
-Conferir(fakeProd.ChamadasSalvar == 1, "Nenhuma chamada inválida chegou ao repositório");
-
-// 3. Verificação de AutenticacaoService (hash+salt e preservação de espaços na senha):
-var fakeUser = new FakeUsuarioRepo();
-var authSvc = new AutenticacaoService(fakeUser);
-await authSvc.PrepararAdministradorAsync("Admin.Lab", "  Senha Com Espaco  ");
-var sessaoOk = await authSvc.EntrarAsync("admin.lab", "  Senha Com Espaco  ");
-var sessaoSemEspaco = await authSvc.EntrarAsync("admin.lab", "Senha Com Espaco");
-Conferir(sessaoOk is { Perfil: Perfil.Administrador }, "Login com normalização e espaços preservados");
-Conferir(sessaoSemEspaco is null, "Senha sem os espaços originais é recusada");
-
-// 4. Verificação de VendaService (intervalo invertido e permissão):
-var vendaSvc = new VendaService(new FakeVendaRepo(), fakeProd);
-var hojeUtc = DateTime.UtcNow;
-await ExigirErroAsync<ArgumentException>(() => vendaSvc.RelatorioAsync(admin, hojeUtc, hojeUtc),
-    "Relatório recusa intervalo vazio/invertido");
-await ExigirErroAsync<UnauthorizedAccessException>(() => vendaSvc.RelatorioAsync(caixa, hojeUtc.AddDays(-1), hojeUtc),
-    "Caixa é recusado no relatório financeiro");
-
-Console.WriteLine($"\nTotal de verificações aprovadas: {aprovadas}");
-
-// --- FAKES EM MEMÓRIA ---
-sealed class FakeProdutoRepo : IProdutoRepository
-{
-    public int ChamadasSalvar { get; private set; }
-    public Task<IReadOnlyList<Produto>> ListarAsync(string busca) => Task.FromResult<IReadOnlyList<Produto>>([]);
-    public Task<Produto?> BuscarCodigoAsync(string codigo) => Task.FromResult<Produto?>(null);
-    public Task SalvarAsync(int id, string codigo, string nome, decimal preco) { ChamadasSalvar++; return Task.CompletedTask; }
-    public Task InativarAsync(int id) => Task.CompletedTask;
-    public Task ReporAsync(int id, int quantidade, int usuarioId) => Task.CompletedTask;
-}
-
-sealed class FakeUsuarioRepo : IUsuarioRepository
-{
-    private readonly List<Credencial> lista = [];
-    public Task<Credencial?> BuscarAsync(string username) => Task.FromResult(lista.FirstOrDefault(u => u.Username == username));
-    public Task CriarAsync(string username, string hash, Perfil perfil) { lista.Add(new(lista.Count + 1, username, hash, perfil)); return Task.CompletedTask; }
-    public Task AtualizarHashAsync(int id, string hash) => Task.CompletedTask;
-    public Task<bool> ExisteAsync() => Task.FromResult(lista.Count > 0);
-}
-
-sealed class FakeVendaRepo : IVendaRepository
-{
-    public Task<VendaConfirmada?> BuscarAsync(Guid operacao) => Task.FromResult<VendaConfirmada?>(null);
-    public Task<VendaConfirmada> FinalizarAsync(Guid op, int u, IReadOnlyList<PedidoItem> itens, decimal rec) => Task.FromResult(new VendaConfirmada(1, 10m, rec));
-    public Task<IReadOnlyList<ResumoVenda>> RelatorioAsync(DateTime i, DateTime f) => Task.FromResult<IReadOnlyList<ResumoVenda>>([]);
+    public Task AtualizarHashAsync(Usuario usuario)
+    {
+        _usuarios[usuario.Username].AtualizarHash(usuario.SenhaHash);
+        return Task.CompletedTask;
+    }
 }
 ```
 
-### Prova de Regressão Obrigatória (`A25.02`)
-Altere temporariamente `if (preco <= 0 ...)` em `ProdutoService.cs` para `if (preco < 0 ...)`, execute `SupermercadoApp.Verificacoes` e comprove que `"Recusa preço zero"` **falha detectando o bug**. Restaure `<= 0` e execute novamente comprovando aprovação!
+### Arquivo 2: `Fakes/FakeProdutoRepository.cs`
+```csharp
+using MarketFlowApp.Models;
+using MarketFlowApp.Repositories;
+
+namespace MarketFlowApp.Verificacoes.Fakes;
+
+internal sealed class FakeProdutoRepository : IProdutoRepository
+{
+    private readonly Dictionary<int, Produto> _produtos = new();
+
+    public Task<IReadOnlyList<Produto>> ListarAsync(string busca) => Task.FromResult<IReadOnlyList<Produto>>(
+        _produtos.Values.Where(produto => produto.Nome.Contains(busca, StringComparison.OrdinalIgnoreCase)
+            || produto.Codigo.Contains(busca, StringComparison.OrdinalIgnoreCase)).OrderBy(produto => produto.Nome).Take(200).ToArray());
+
+    public Task<Produto?> BuscarCodigoAsync(string codigo) =>
+        Task.FromResult(_produtos.Values.SingleOrDefault(produto => produto.Codigo == codigo));
+
+    public Task SalvarAsync(Produto produto)
+    {
+        if (_produtos.Values.Any(atual => atual.Id != produto.Id && atual.Codigo == produto.Codigo))
+            throw new InvalidOperationException("Código duplicado.");
+
+        if (produto.EhNovo)
+        {
+            int id = _produtos.Count + 1;
+            _produtos.Add(id, new Produto(id, produto.Codigo, produto.Nome, produto.Preco));
+        }
+        else
+            ObterAtivo(produto.Id).AtualizarCadastro(produto.Codigo, produto.Nome, produto.Preco);
+        return Task.CompletedTask;
+    }
+
+    public Task InativarAsync(int id)
+    {
+        ObterAtivo(id).Inativar();
+        return Task.CompletedTask;
+    }
+
+    public Task ReporEstoqueAsync(int id, int quantidade, int usuarioId)
+    {
+        ObterAtivo(id).ReporEstoque(quantidade);
+        return Task.CompletedTask;
+    }
+
+    private Produto ObterAtivo(int id) => _produtos.GetValueOrDefault(id) is { Ativo: true } produto
+        ? produto
+        : throw new InvalidOperationException("Produto inexistente ou inativo.");
+}
+```
+
+### Arquivo 3: `Fakes/FakeVendaRepository.cs`
+```csharp
+using MarketFlowApp.Models.Dtos;
+using MarketFlowApp.Models.Pagamentos;
+using MarketFlowApp.Repositories;
+
+namespace MarketFlowApp.Verificacoes.Fakes;
+
+internal sealed class FakeVendaRepository : IVendaRepository
+{
+    private readonly Dictionary<Guid, VendaConfirmadaDto> _confirmadas = new();
+    public IReadOnlyList<PedidoItemDto> UltimosItens { get; private set; } = Array.Empty<PedidoItemDto>();
+    public (DateTime Inicio, DateTime Fim) UltimoPeriodo { get; private set; }
+
+    public Task<VendaConfirmadaDto> FinalizarVendaAsync(Guid operacao, int usuarioId,
+        IReadOnlyList<PedidoItemDto> itens, IFormaPagamento formaPagamento, decimal recebido)
+    {
+        if (_confirmadas.TryGetValue(operacao, out var existente))
+            return Task.FromResult(existente);
+
+        UltimosItens = itens.ToArray();
+        const decimal totalSimulado = 10m;
+        formaPagamento.ValidarPagamento(totalSimulado, recebido);
+        var confirmada = new VendaConfirmadaDto(_confirmadas.Count + 1, totalSimulado, recebido, formaPagamento.Codigo);
+        _confirmadas.Add(operacao, confirmada);
+        return Task.FromResult(confirmada);
+    }
+
+    public Task<IReadOnlyList<ResumoVendaDto>> RelatorioAsync(DateTime inicioUtc, DateTime fimExclusivoUtc)
+    {
+        UltimoPeriodo = (inicioUtc, fimExclusivoUtc);
+        return Task.FromResult<IReadOnlyList<ResumoVendaDto>>(Array.Empty<ResumoVendaDto>());
+    }
+}
+```
 
 ---
 
-## 4. Roteiro Manual em Dupla, Publicação e Execução Fora da IDE (`A25.03`–`A25.06`)
+## 4. Código Completo de `Program.cs` das Verificações Offline (`A25.02`)
 
-1. **Roteiro manual (`A25.03`):** siga [VALIDACAO-MANUAL.md](VALIDACAO-MANUAL.md) em dupla invertendo os papéis de Administrador e Caixa. Marque honestamente como *pendente* o que depender de ambiente ausente.
-2. **Publicar pelo VS 2022 (`A25.04`):** botão direito em **`SupermercadoApp`** → **Publicar...** → **Pasta** (`artifacts\publish`) → **Mostrar todas as configurações**:
-   - **Configuração:** `Release` | **Modo:** `Autocontido` (*Self-contained*) | **Runtime:** `win-x64` | deixe *Arquivo único* e *Trimming* desmarcados → **Publicar**.
-3. **Executar fora do VS 2022 (`A25.05`):** feche o Visual Studio, confirme `SUPERMERCADO_DB` na conta Windows, abra `artifacts\publish` e rode **`SupermercadoApp.exe`** demonstrando login por perfil e uma venda fictícia completa.
-4. **Entrega final (`A25.06`):** fontes sem `bin`/`obj`/`.vs`/credenciais, evidências por ID, versão entregue e registro explícito dos limites (dinheiro simulado, sem valor fiscal, conexão direta didática, tentativa pendente volátil na RAM).
+```csharp
+using MarketFlowApp.Infrastructure;
+using MarketFlowApp.Models;
+using MarketFlowApp.Models.Dtos;
+using MarketFlowApp.Models.Pagamentos;
+using MarketFlowApp.Services;
+using MarketFlowApp.Verificacoes;
+using MarketFlowApp.Verificacoes.Fakes;
+using MarketFlowApp.Views;
 
-Consulte também: [Implantação de Aplicativos .NET](https://learn.microsoft.com/en-us/dotnet/core/deploying/).
+if (args.Contains("--integracao"))
+{
+    await VerificacaoMariaDb.ExecutarAsync(args.Contains("--rollback-venda"));
+    return;
+}
 
-[Anterior: Aula 24](24-Cadastro-de-Usuarios.md) · [Índice Geral](README.md)
+var casos = new (string Nome, Func<Task> Executar)[]
+{
+    ("Produto valida preço, código e nome", ValidarProduto),
+    ("Edição inválida preserva o cadastro", ValidarEdicao),
+    ("Estoque e produto ativo", ValidarEstoque),
+    ("Carrinho agrupa, protege a lista e conserva o estado após recusa", ValidarCarrinho),
+    ("Polimorfismo de pagamento", ValidarPagamento),
+    ("Venda preserva o snapshot e a composição", ValidarVenda),
+    ("Autenticação, salt e primeiro administrador", ValidarAutenticacao),
+    ("Autorização e operações de produtos", ValidarServicos),
+    ("Pedido, idempotência e relatório com fakes", ValidarPedidoERelatorio),
+    ("Configuração local, precedência e diagnóstico", ValidarConfiguracao)
+};
 
-## Atividades por conceito
+foreach (var (nome, executar) in casos)
+{
+    await executar();
+    Console.WriteLine($"OK — {nome}");
+}
 
-Realize as atividades da [aula 25 no caderno complementar](ATIVIDADES-POR-CONCEITO.md#aula-25). Cada conceito tem enunciado e critério de aceite. Reúna as evidências em uma entrega por aula, usando os IDs no [caderno de evidências](CADERNO-DE-EVIDENCIAS.md). Essas tarefas integram a prática e a verificação já previstas no encontro.
+ValidarConstrutoresDosFormularios();
+Console.WriteLine($"OK — seis formulários construídos. {casos.Length + 1} verificações aprovadas.");
+
+static Task ValidarProduto()
+{
+    var novo = new Produto(0, " 0001 ", " Arroz ", 0.01m);
+    Afirmar(novo.EhNovo && novo.Codigo == "0001" && novo.Nome == "Arroz", "Normalização e identidade");
+    _ = new Produto(3, new string('X', 30), new string('a', 120), Produto.PrecoMaximo);
+
+    return RejeitarEntradasAsync(new Action[]
+    {
+        () => _ = new Produto(0, "", "Arroz", 1m),
+        () => _ = new Produto(0, new string('x', 31), "Arroz", 1m),
+        () => _ = new Produto(0, "X", "A", 1m),
+        () => _ = new Produto(0, "X", new string('n', 121), 1m),
+        () => _ = new Produto(0, "X", "Arroz", 0m),
+        () => _ = new Produto(0, "X", "Arroz", 1.001m),
+        () => _ = new Produto(0, "X", "Arroz", Produto.PrecoMaximo + 0.01m),
+        () => _ = new Produto(0, "X", "Arroz", 1m, -1)
+    });
+}
+
+static async Task ValidarEdicao()
+{
+    var produto = new Produto(1, "A", "Arroz", 2m);
+    await RejeitarAsync<ArgumentException>(() => produto.AtualizarCadastro("B", "Feijão", 1.001m));
+    Afirmar(produto.Codigo == "A" && produto.Nome == "Arroz" && produto.Preco == 2m, "Edição parcial");
+}
+
+static async Task ValidarEstoque()
+{
+    var produto = new Produto(1, "A", "Arroz", 2m, 1);
+    await RejeitarAsync<ArgumentOutOfRangeException>(() => produto.ReporEstoque(0));
+    await RejeitarAsync<InvalidOperationException>(() => produto.BaixarEstoque(2));
+    produto.ReporEstoque(2);
+    produto.BaixarEstoque(3);
+    produto.Inativar();
+    await RejeitarAsync<InvalidOperationException>(() => produto.ReporEstoque(1));
+    produto.Ativar();
+    produto.ReporEstoque(int.MaxValue);
+    await RejeitarAsync<InvalidOperationException>(() => produto.ReporEstoque(1));
+    Afirmar(produto.Estoque == int.MaxValue && produto.Ativo, "Limite de estoque");
+}
+
+static async Task ValidarCarrinho()
+{
+    var produto = new Produto(1, "A", "Arroz", 2m, 3);
+    var carrinho = new Carrinho();
+    carrinho.Adicionar(produto, 1);
+    carrinho.Adicionar(produto, 2);
+    await RejeitarAsync<InvalidOperationException>(() => carrinho.Adicionar(produto, 1));
+    Afirmar(carrinho.Itens.Single().Quantidade == 3 && carrinho.Total == 6m && produto.Estoque == 3, "Agrupamento");
+    var lista = (IList<ItemCarrinho>)carrinho.Itens;
+    await RejeitarAsync<NotSupportedException>(lista.Clear);
+    carrinho.Remover(1);
+    carrinho.Adicionar(produto, 1);
+    carrinho.Limpar();
+    Afirmar(carrinho.Itens.Count == 0 && carrinho.Total == 0, "Limpeza");
+}
+
+static async Task ValidarPagamento()
+{
+    IFormaPagamento dinheiro = new PagamentoDinheiro();
+    IFormaPagamento pix = new PagamentoPixSimulado();
+    Afirmar(dinheiro.CalcularTroco(10m, 15m) == 5m && pix.CalcularTroco(10m, 10m) == 0m, "Troco");
+    await RejeitarAsync<ArgumentException>(() => dinheiro.ValidarPagamento(10m, 9.99m));
+    await RejeitarAsync<ArgumentException>(() => dinheiro.ValidarPagamento(10m, 10.001m));
+    await RejeitarAsync<ArgumentException>(() => pix.ValidarPagamento(10m, 11m));
+}
+
+static async Task ValidarVenda()
+{
+    var produto = new Produto(1, "A", "Arroz", 2m, 2);
+    var item = new ItemVenda(produto, 1);
+    var itens = new List<ItemVenda> { item };
+    var venda = new Venda(Guid.NewGuid(), 1, itens, new PagamentoDinheiro(), 5m);
+    produto.AtualizarCadastro("A", "Feijão", 3m);
+    itens.Clear();
+    Afirmar(venda.Itens.Single().Nome == "Arroz" && venda.Total == 2m, "Snapshot e cópia da coleção");
+    await RejeitarAsync<ArgumentException>(() =>
+        _ = new Venda(Guid.NewGuid(), 1, new[] { item, item }, new PagamentoDinheiro(), 5m));
+}
+
+static async Task ValidarAutenticacao()
+{
+    var fake = new FakeUsuarioRepository();
+    var autenticacao = new AutenticacaoService(fake);
+    const string senha = "Senha de exemplo!";
+    await RejeitarTarefaAsync<ArgumentException>(() => autenticacao.PrepararAdministradorAsync("prof", "curta"));
+    await autenticacao.PrepararAdministradorAsync(" PROF ", senha);
+    await RejeitarTarefaAsync<InvalidOperationException>(() => autenticacao.PrepararAdministradorAsync("outro", senha));
+    Afirmar(await autenticacao.EntrarAsync("prof", "senha incorreta") is null, "Rejeição de senha");
+    var admin = await autenticacao.EntrarAsync("Prof", senha) ?? throw new Exception("Administrador ausente.");
+    await autenticacao.CriarAsync(admin, "caixa", senha, PerfilUsuario.Caixa);
+    var credencialAdmin = await fake.BuscarAsync("prof");
+    var credencialCaixa = await fake.BuscarAsync("caixa");
+    Afirmar(admin.Perfil == PerfilUsuario.Administrador && credencialAdmin is not null && credencialCaixa is not null
+        && credencialAdmin.SenhaHash != credencialCaixa.SenhaHash && credencialAdmin.SenhaHash != senha, "Hash e salt");
+    var operador = await autenticacao.EntrarAsync("caixa", senha);
+    Afirmar(operador?.Perfil == PerfilUsuario.Caixa, "Perfil de caixa");
+}
+
+static async Task ValidarServicos()
+{
+    var admin = new SessaoUsuario(1, "adm", PerfilUsuario.Administrador);
+    var caixa = new SessaoUsuario(2, "caixa", PerfilUsuario.Caixa);
+    var produtos = new FakeProdutoRepository();
+    var servico = new ProdutoService(produtos);
+    await RejeitarTarefaAsync<UnauthorizedAccessException>(() => servico.ListarAsync(caixa, ""));
+    await RejeitarTarefaAsync<ArgumentException>(() => servico.SalvarAsync(admin, 0, "A", "Alface", 0m));
+    await servico.SalvarAsync(admin, 0, "A", "Alface", 4m);
+    var produto = (await servico.ListarAsync(admin, " ALF ")).Single();
+    await servico.ReporEstoqueAsync(admin, produto.Id, 3);
+    await servico.SalvarAsync(admin, produto.Id, "A", "Alface", 5m);
+    await servico.InativarAsync(admin, produto.Id);
+    Afirmar(produto.Estoque == 3 && produto.Preco == 5m && !produto.Ativo, "CRUD e inativação");
+    await RejeitarTarefaAsync<InvalidOperationException>(() => servico.ReporEstoqueAsync(admin, produto.Id, 1));
+}
+
+static async Task ValidarPedidoERelatorio()
+{
+    var admin = new SessaoUsuario(1, "adm", PerfilUsuario.Administrador);
+    var caixa = new SessaoUsuario(2, "caixa", PerfilUsuario.Caixa);
+    var fake = new FakeVendaRepository();
+    var vendas = new VendaService(fake, new FakeProdutoRepository());
+    var itens = new[] { new ItemCarrinho(new Produto(7, "A", "Arroz", 1m, 2), 2) };
+    var dinheiro = new PagamentoDinheiro();
+    Guid operacao = Guid.NewGuid();
+    await RejeitarTarefaAsync<UnauthorizedAccessException>(() => vendas.FinalizarVendaAsync(admin, operacao, itens, dinheiro, 15m));
+    await RejeitarTarefaAsync<RegraVendaException>(() => vendas.FinalizarVendaAsync(caixa, Guid.Empty, itens, dinheiro, 15m));
+    var primeira = await vendas.FinalizarVendaAsync(caixa, operacao, itens, dinheiro, 15m);
+    var segunda = await vendas.FinalizarVendaAsync(caixa, operacao, itens, dinheiro, 15m);
+    Afirmar(primeira == segunda && primeira.Troco == 5m && fake.UltimosItens.Single() == new PedidoItemDto(7, 2), "Pedido");
+
+    var inicio = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    var fim = inicio.AddDays(1);
+    await RejeitarTarefaAsync<UnauthorizedAccessException>(() => vendas.RelatorioAsync(caixa, inicio, fim));
+    await RejeitarTarefaAsync<ArgumentException>(() => vendas.RelatorioAsync(admin, inicio, inicio));
+    await vendas.RelatorioAsync(admin, inicio, fim);
+    Afirmar(fake.UltimoPeriodo == (inicio, fim), "Intervalo UTC");
+}
+
+static async Task ValidarConfiguracao()
+{
+    var pasta = Directory.CreateTempSubdirectory("marketflow-config-");
+    try
+    {
+        await RejeitarAsync<InvalidOperationException>(() => _ = ConfiguracaoBanco.Ler(pasta.FullName, null));
+        await File.WriteAllTextAsync(Path.Combine(pasta.FullName, "appsettings.local.json"),
+            """{"ConnectionStrings":{"MarketFlow":"Server=localhost;Port=3307"}}""");
+        string arquivo = ConfiguracaoBanco.Ler(pasta.FullName, null);
+        string variavel = ConfiguracaoBanco.Ler(pasta.FullName, "Server=127.0.0.1;Port=3308");
+        Afirmar(arquivo.Contains("3307") && variavel.Contains("3308") && variavel.Contains("Utc"), "Precedência e UTC");
+        await RejeitarAsync<InvalidOperationException>(() => _ = ConfiguracaoBanco.Ler(pasta.FullName, "Port=invalida"));
+    }
+    finally
+    {
+        File.Delete(Path.Combine(pasta.FullName, "appsettings.local.json"));
+        pasta.Delete();
+    }
+}
+
+static void ValidarConstrutoresDosFormularios()
+{
+    Exception? falha = null;
+    var thread = new Thread(() =>
+    {
+        try
+        {
+            using var login = new FormLogin();
+            using var menu = new FormMenuAdmin();
+            using var produtos = new FormProdutos();
+            using var caixa = new FormCaixa();
+            using var relatorio = new FormRelatorioVendas();
+            using var usuarios = new FormUsuarios();
+            Afirmar(login.AcceptButton is not null && caixa.Controls.ContainsKey("pnlEdicao"), "Controles do Designer");
+        }
+        catch (Exception ex) { falha = ex; }
+    });
+    thread.SetApartmentState(ApartmentState.STA);
+    thread.Start();
+    thread.Join();
+    if (falha is not null)
+        throw new InvalidOperationException("Falha ao construir formulários.", falha);
+}
+
+static async Task RejeitarEntradasAsync(IEnumerable<Action> acoes)
+{
+    foreach (var acao in acoes) await RejeitarAsync<ArgumentException>(acao);
+}
+
+static Task RejeitarAsync<T>(Action acao) where T : Exception => RejeitarTarefaAsync<T>(() => { acao(); return Task.CompletedTask; });
+
+static async Task RejeitarTarefaAsync<T>(Func<Task> acao) where T : Exception
+{
+    try { await acao(); }
+    catch (T) { return; }
+    throw new InvalidOperationException($"Era esperada uma exceção {typeof(T).Name}.");
+}
+
+static void Afirmar(bool condicao, string descricao)
+{
+    if (!condicao) throw new InvalidOperationException($"Verificação falhou: {descricao}.");
+}
+```
+
+### Executando e Fazendo a Prova de Regressão (`A25.02`)
+
+Adicione [VerificacaoMariaDb.cs](tests/MarketFlowApp.Verificacoes/VerificacaoMariaDb.cs) ao projeto de console, na mesma pasta de `Program.cs`. O arquivo fornece o executor chamado apenas com `--integracao`. As verificações offline rodam sem credenciais.
+1. No Terminal do VS 2022 (`Ctrl+'`), execute:
+   ```powershell
+   dotnet build MarketFlow.sln -c Release
+   dotnet run --project tests/MarketFlowApp.Verificacoes -c Release
+   ```
+   Saída esperada: **`OK — seis formulários construídos. 11 verificações aprovadas.`**
+2. **Prova de regressão obrigatória:** altere temporariamente `if (preco <= 0 ...)` em `Models/Produto.cs` para `if (preco < 0 ...)`, rode a suíte e comprove que `"Produto valida preço, código e nome"` **falha detectando o defeito**. Restaure `<= 0` e confirme todas as 11 aprovações!
+3. *(Opcional com banco descartável vazio e `MARKETFLOW_DB` apontando para ele)*: execute `dotnet run --project tests/MarketFlowApp.Verificacoes -c Release -- --integracao` para validar concorrência, idempotência e rollback de reposição no MariaDB/MySQL. Para o rollback de venda após escrita, use `--integracao --rollback-venda` com o gatilho e uma base nova seguindo a [validação manual](VALIDACAO-MANUAL.md#rollback-de-venda-após-escrita).
+
+---
+
+## 5. Roteiro Manual em Dupla e Publicação Autocontida pelo Visual Studio 2022 (`A25.03`–`A25.06`)
+
+1. **Roteiro manual (`A25.03`):** execute todos os casos de [VALIDACAO-MANUAL.md](VALIDACAO-MANUAL.md) em dupla invertendo os papéis de Administrador e Caixa.
+2. **Publicar pelo VS 2022 (`A25.04`):**
+   - Clique direito em **`MarketFlowApp`** → **Publicar...** → **Pasta** (`artifacts\publish`) → **Concluir**.
+   - Clique em **Mostrar todas as configurações** e selecione:
+     - **Configuração:** `Release`
+     - **Estrutura de destino:** `net8.0-windows`
+     - **Modo de implantação:** **`Autocontido`** (*Self-contained*)
+     - **Runtime de destino:** **`win-x64`**
+     - Deixe *Produzir arquivo único* e *Cortar código não usado (Trimming)* desmarcados → **Salvar** → **Publicar**.
+   - *(Equivalente no terminal: `dotnet publish src/MarketFlowApp -c Release -r win-x64 --self-contained true -o artifacts/publish`.)*
+3. **Executar fora do VS 2022 (`A25.05`):**
+   - Feche o Visual Studio 2022.
+   - Confira que a pasta `artifacts\publish` contém **`appsettings.example.json`** e **NÃO** contém sua senha (`appsettings.local.json` foi excluído pelo `CopyToPublishDirectory="Never"`!).
+   - Copie a pasta inteira para o ambiente de teste, crie **`appsettings.local.json`** ao lado de **`MarketFlowApp.exe`** (ou defina `MARKETFLOW_DB`) e abra `MarketFlowApp.exe` demonstrando login por perfil, consulta/reposição, venda simulada (Dinheiro e PIX) e relatório!
+4. **Entrega final (`A25.06`):** código-fonte sem `bin`/`obj`/`.vs`/`appsettings.local.json`, scripts SQL, evidências por ID no [Caderno de Evidências](CADERNO-DE-EVIDENCIAS.md) e registro explícito dos limites (pagamentos simulados, recibo sem valor fiscal, conexão desktop didática e tentativa pendente volátil na RAM).
+
+Registre todas as evidências da [Aula 25 no Caderno de Atividades](ATIVIDADES-POR-CONCEITO.md#aula-25) no [Caderno de Evidências](CADERNO-DE-EVIDENCIAS.md).
+
+[Anterior: Aula 24 — Cadastro de usuários](24-Cadastro-de-Usuarios.md) · [Índice Geral](README.md)
