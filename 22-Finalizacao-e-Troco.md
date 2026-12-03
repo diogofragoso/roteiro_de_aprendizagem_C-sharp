@@ -51,19 +51,19 @@ Abra **`Views/FormCaixa.cs`** no Designer (`Shift+F7`) e adicione os controles f
 ### Controles Adicionados DENTRO de `pnlEdicao` (abaixo de `btnRemoverItem` / `btnCancelarVenda`)
 | Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
 | --- | --- | --- | --- |
-| `Label` | `lblFormaPagamento` | `Text = Forma de pagamento`; `Anchor = Bottom, Left`; `TabIndex = 8` | *(nenhum)* |
-| `ComboBox` | `cmbFormaPagamento` | `DropDownStyle = DropDownList`; `Anchor = Bottom, Left`; `TabIndex = 9` | `SelectedIndexChanged` → `Pagamento_Alterado` |
-| `Label` | `lblValorRecebido` | `Text = Valor recebido (R$)`; `Anchor = Bottom, Left`; `TabIndex = 10` | *(nenhum)* |
-| `NumericUpDown` | `numValorRecebido` | `DecimalPlaces = 2`; `Maximum = 9999999999,99`; `ThousandsSeparator = True`; `Value = 0`; `Anchor = Bottom, Left`; `TabIndex = 11` | `ValueChanged` → `Pagamento_Alterado` |
-| `Label` | `lblTrocoPrevisto` | `Text = Troco previsto: —`; `Anchor = Bottom, Left`; `TabIndex = 13` (abaixo de `lblTotal`) | *(nenhum)* |
+| `Label` | `lblFormaPagamento` | `Location = 0; 384`; `Size = 180; 26`; `AutoSize = False`; `Text = Forma de pagamento`; `Anchor = Bottom, Left`; `TabIndex = 8` | *(nenhum)* |
+| `ComboBox` | `cmbFormaPagamento` | `Location = 0; 412`; `Size = 222; 29`; `DropDownStyle = DropDownList`; `Anchor = Bottom, Left`; `TabIndex = 9` | `SelectedIndexChanged` → `Pagamento_Alterado` |
+| `Label` | `lblValorRecebido` | `Location = 238; 384`; `Size = 177; 26`; `AutoSize = False`; `Text = Valor recebido (R$)`; `Anchor = Bottom, Left`; `TabIndex = 10` | *(nenhum)* |
+| `NumericUpDown` | `numValorRecebido` | `Location = 238; 412`; `Size = 172; 28`; `DecimalPlaces = 2`; `Maximum = 9999999999,99`; `ThousandsSeparator = True`; `Value = 0`; `Anchor = Bottom, Left`; `TabIndex = 11` | `ValueChanged` → `Pagamento_Alterado` |
+| `Label` | `lblTrocoPrevisto` | `Location = 432; 431`; `Size = 370; 26`; `AutoSize = False`; `Text = Troco previsto: —`; `Anchor = Bottom, Left`; `TabIndex = 13` (abaixo de `lblTotal`) | *(nenhum)* |
 
 ### Controles FORA de `pnlEdicao` (na barra inferior do `FormCaixa`, ao lado de `btnSair`)
 | Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
 | --- | --- | --- | --- |
-| `Button` | `btnFinalizarVenda` | `Text = Finalizar venda`; `Enabled = False`; `Anchor = Bottom, Left`; `TabIndex = 2` | `Click` → `btnFinalizarVenda_Click` |
+| `Button` | `btnFinalizarVenda` | `Location = 24; 580`; `Size = 195; 34`; `Text = Finalizar venda`; `Enabled = False`; `Anchor = Bottom, Left`; `TabIndex = 2` | `Click` → `btnFinalizarVenda_Click` |
 | `FormCaixa` | *(o próprio Form)* | Clique na barra de título / área livre → aba `⚡` | `FormClosing` → `FormCaixa_FormClosing` |
 
-*(Confirme também que `lblStatusOperacao` e `btnSair` continuam **fora** de `pnlEdicao`, com `Anchor = Bottom, Left`.)*
+Confirme que `lblStatusOperacao` e `btnSair` continuam fora de `pnlEdicao`. Use `Anchor = Bottom, Left, Right` em `lblStatusOperacao` para a mensagem acompanhar a largura da janela, e `Bottom, Left` em `btnSair`.
 
 ---
 
@@ -254,7 +254,17 @@ public partial class FormCaixa : FormBase
 1. **Dinheiro com troco (`A22.02` e `A22.06`):** monte carrinho de `R$ 60,30`, selecione **Dinheiro**, digite `100,00` → troco previsto `R$ 39,70`, finaliza exibindo comprovante didático sem valor fiscal e limpa o carrinho gerando novo `Guid`.
 2. **PIX simulado (`A22.02`):** selecione **PIX simulado** → valor diferente do total é recusado (`RegraVendaException`, volta para `Editando`); valor exato confirma com troco `R$ 0,00`.
 3. **Reconexão com MySQL parado (`A22.03` e `A22.05`):** com carrinho montado, pare o MySQL no XAMPP e clique em **Finalizar venda** → tela entra em **`Pendente`** (`pnlEdicao` travado, botão vira **`Retomar tentativa`**, tentar fechar no `X` é bloqueado por `FormClosing`!). Religue o MySQL no XAMPP e clique em **Retomar tentativa** → venda conclui normalmente!
-4. **Simulação de resposta perdida após commit (`A22.04`):** em cópia temporária, lance uma exceção na 1ª execução logo **depois** de `await _vendas.FinalizarVendaAsync(...)`, clique em **Retomar tentativa** e comprove que devolve o **mesmo ID** com apenas **uma** baixa de estoque; restaure o código em seguida.
+4. **Simulação de resposta perdida após commit (`A22.04`):** em cópia temporária, adicione `private bool _simularRespostaPerdida = true;` a `FormCaixa`. Dentro do `try` de `btnFinalizarVenda_Click`, imediatamente após a atribuição de `confirmada` pelo serviço, inclua:
+
+   ```csharp
+   if (_simularRespostaPerdida)
+   {
+       _simularRespostaPerdida = false;
+       throw new IOException("Resposta perdida na simulação.");
+   }
+   ```
+
+   Confirme uma venda e anote a operação exibida. Antes de retomar, consulte `SELECT id, total FROM venda WHERE operacao = 'GUID_EXIBIDO';`. Clique em **Retomar tentativa** e confira que o comprovante mostra o mesmo ID e que houve uma única baixa. Remova o campo e o bloco de simulação ao concluir.
 
 Registre todas as evidências da [Aula 22 no Caderno de Atividades](ATIVIDADES-POR-CONCEITO.md#aula-22) no [Caderno de Evidências](CADERNO-DE-EVIDENCIAS.md).
 

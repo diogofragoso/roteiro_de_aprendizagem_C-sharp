@@ -45,6 +45,28 @@ foreach ($arquivo in $documentos) {
     }
 }
 
+# Os alunos copiam estes blocos antes de usar os scripts da referência.
+$codigosPublicados = @(
+    @{ Aula = '12-Criando-Banco-Dados-MySQL.md'; Tipo = 'sql'; Arquivo = 'database/000-setup-banco-usuario.sql' },
+    @{ Aula = '12-Criando-Banco-Dados-MySQL.md'; Tipo = 'sql'; Arquivo = 'database/001-usuarios.sql' },
+    @{ Aula = '13-Conectando-Banco-Dados.md'; Tipo = 'json'; Arquivo = 'src/MarketFlowApp/appsettings.example.json' },
+    @{ Aula = '16-Modelo-de-Produtos.md'; Tipo = 'sql'; Arquivo = 'database/002-produtos-estoque.sql' },
+    @{ Aula = '17-Consulta-de-Produtos.md'; Tipo = 'sql'; Arquivo = 'database/004-seed-laboratorio-opcional.sql' },
+    @{ Aula = '21-Venda-com-Transacao.md'; Tipo = 'sql'; Arquivo = 'database/003-vendas.sql' }
+)
+function Normalizar-Bloco([string]$Texto) {
+    return ($Texto -replace '\r\n?', [string][char]10).Trim()
+}
+
+$cerca = ([string][char]96) * 3
+foreach ($codigo in $codigosPublicados) {
+    $capitulo = [IO.File]::ReadAllText((Join-Path $repo $codigo.Aula))
+    $modelo = Normalizar-Bloco ([IO.File]::ReadAllText((Join-Path $repo $codigo.Arquivo)))
+    $padrao = '(?ms)^' + $cerca + $codigo.Tipo + '[ \t]*\r?\n(.*?)^' + $cerca + '[ \t]*(?=\r?$)'
+    $blocos = [regex]::Matches($capitulo, $padrao) | ForEach-Object { Normalizar-Bloco $_.Groups[1].Value }
+    if ($modelo -cnotin $blocos) { $falhas.Add("Bloco divergente em $($codigo.Aula): $($codigo.Arquivo)") }
+}
+
 if (!$Referencia) { $Referencia = Join-Path (Split-Path $repo -Parent) 'MarketFlow' }
 if (Test-Path -LiteralPath (Join-Path $Referencia 'MarketFlow.sln')) {
     $origem = (Resolve-Path -LiteralPath $Referencia).Path

@@ -94,9 +94,9 @@ Abaixo dos botões CRUD (`btnNovo`..`btnInativar`), arraste os 3 controles finai
 
 | Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
 | --- | --- | --- | --- |
-| `Label` | `lblReposicao` | `Text = Unidades para repor`; `Anchor = Bottom, Left`; `TabIndex = 15` | *(nenhum)* |
-| `NumericUpDown` | `numQtdReposicao` | `Minimum = 1`; `Maximum = 2147483647`; `Value = 1`; `DecimalPlaces = 0`; `ThousandsSeparator = True`; `Anchor = Bottom, Left`; `TabIndex = 16` | *(nenhum)* |
-| `Button` | `btnRepor` | `Text = Repor seleção`; `Anchor = Bottom, Left`; `TabIndex = 17` | `Click` → `btnRepor_Click` |
+| `Label` | `lblReposicao` | `Location = 24; 529`; `Size = 158; 26`; `AutoSize = False`; `Text = Unidades para repor`; `Anchor = Bottom, Left`; `TabIndex = 15` | *(nenhum)* |
+| `NumericUpDown` | `numQtdReposicao` | `Location = 186; 527`; `Size = 142; 28`; `Minimum = 1`; `Maximum = 2147483647`; `Value = 1`; `DecimalPlaces = 0`; `ThousandsSeparator = True`; `Anchor = Bottom, Left`; `TabIndex = 16` | *(nenhum)* |
+| `Button` | `btnRepor` | `Location = 340; 522`; `Size = 143; 34`; `Text = Repor seleção`; `Anchor = Bottom, Left`; `TabIndex = 17` | `Click` → `btnRepor_Click` |
 
 ### Passo 4 — Evento `btnRepor_Click` em `Views/FormProdutos.cs`
 

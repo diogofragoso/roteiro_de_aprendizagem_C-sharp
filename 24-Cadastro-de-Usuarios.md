@@ -36,13 +36,13 @@ Repare como **`FormUsuarios.cs` tem apenas 36 linhas!** Toda a lógica crítica 
 
 | Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
 | --- | --- | --- | --- |
-| `Label` | `lblNovoUsuario` | `Text = Usuário`; `TabIndex = 0` | *(nenhum)* |
-| `TextBox` | `txtNovoUsuario` | `MaxLength = 50`; `TabIndex = 1` | *(nenhum)* |
-| `Label` | `lblNovaSenha` | `Text = Senha (12 a 128 caracteres)`; `TabIndex = 2` | *(nenhum)* |
-| `TextBox` | `txtNovaSenha` | `MaxLength = 128`; `UseSystemPasswordChar = True`; `TabIndex = 3` | *(nenhum)* |
-| `Label` | `lblPerfil` | `Text = Perfil`; `TabIndex = 4` | *(nenhum)* |
-| `ComboBox` | `cmbPerfil` | `DropDownStyle = DropDownList`; `TabIndex = 5` | *(nenhum)* |
-| `Button` | `btnCadastrar` | `Text = Cadastrar`; `TabIndex = 6` (configure `FormUsuarios.AcceptButton = btnCadastrar`!) | `Click` → `btnCadastrar_Click` |
+| `Label` | `lblNovoUsuario` | `Location = 24; 21`; `Size = 150; 26`; `AutoSize = False`; `Text = Usuário`; `TabIndex = 0` | *(nenhum)* |
+| `TextBox` | `txtNovoUsuario` | `Location = 24; 47`; `Size = 416; 28`; `MaxLength = 50`; `TabIndex = 1` | *(nenhum)* |
+| `Label` | `lblNovaSenha` | `Location = 24; 88`; `Size = 416; 26`; `AutoSize = False`; `Text = Senha (12 a 128 caracteres)`; `TabIndex = 2` | *(nenhum)* |
+| `TextBox` | `txtNovaSenha` | `Location = 24; 114`; `Size = 416; 28`; `MaxLength = 128`; `UseSystemPasswordChar = True`; `TabIndex = 3` | *(nenhum)* |
+| `Label` | `lblPerfil` | `Location = 24; 155`; `Size = 150; 26`; `AutoSize = False`; `Text = Perfil`; `TabIndex = 4` | *(nenhum)* |
+| `ComboBox` | `cmbPerfil` | `Location = 24; 181`; `Size = 416; 29`; `DropDownStyle = DropDownList`; `TabIndex = 5` | *(nenhum)* |
+| `Button` | `btnCadastrar` | `Location = 24; 235`; `Size = 180; 34`; `Text = Cadastrar`; `TabIndex = 6` (configure `FormUsuarios.AcceptButton = btnCadastrar`!) | `Click` → `btnCadastrar_Click` |
 
 ---
 

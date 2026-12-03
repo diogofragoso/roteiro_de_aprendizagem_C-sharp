@@ -153,15 +153,15 @@ Abra **`Views/FormCaixa.cs`** no Designer (`Shift+F7`). Arraste primeiro um **`P
 
 | Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
 | --- | --- | --- | --- |
-| `Label` | `lblCodigoProduto` | `Text = Código do produto`; `TabIndex = 0` | *(nenhum)* |
-| `TextBox` | `txtCodigoProduto` | `MaxLength = 30`; `TabIndex = 1` | *(nenhum)* |
-| `Label` | `lblQuantidade` | `Text = Quantidade`; `TabIndex = 2` | *(nenhum)* |
-| `NumericUpDown` | `numQuantidade` | `Minimum = 1`; `Maximum = 2147483647`; `Value = 1`; `TabIndex = 3` | *(nenhum)* |
-| `Button` | `btnAdicionar` | `Text = Adicionar`; `TabIndex = 4` (configure também `FormCaixa.AcceptButton = btnAdicionar`!) | `Click` → `btnAdicionar_Click` |
-| `DataGridView` | `dgvCarrinho` | `ReadOnly = True`; `AllowUserToAddRows = False`; `AllowUserToDeleteRows = False`; `MultiSelect = False`; `RowHeadersVisible = False`; `SelectionMode = FullRowSelect`; `AutoSizeColumnsMode = Fill`; `Anchor = Top, Bottom, Left, Right`; `TabIndex = 5` | *(nenhum)* |
-| `Button` | `btnRemoverItem` | `Text = Remover seleção`; `Anchor = Bottom, Left`; `TabIndex = 6` | `Click` → `btnRemoverItem_Click` |
-| `Button` | `btnCancelarVenda` | `Text = Descartar carrinho`; `Anchor = Bottom, Left`; `TabIndex = 7` | `Click` → `btnCancelarVenda_Click` |
-| `Label` | `lblTotal` | `Text = Total previsto: R$ 0,00`; `Font = Segoe UI, 12, Bold`; `Anchor = Bottom, Left`; `TabIndex = 12` | *(nenhum)* |
+| `Label` | `lblCodigoProduto` | `Location = 0; 0`; `Size = 255; 26`; `AutoSize = False`; `Text = Código do produto`; `TabIndex = 0` | *(nenhum)* |
+| `TextBox` | `txtCodigoProduto` | `Location = 0; 26`; `Size = 256; 28`; `MaxLength = 30`; `TabIndex = 1` | *(nenhum)* |
+| `Label` | `lblQuantidade` | `Location = 276; 0`; `Size = 130; 26`; `AutoSize = False`; `Text = Quantidade`; `TabIndex = 2` | *(nenhum)* |
+| `NumericUpDown` | `numQuantidade` | `Location = 276; 26`; `Size = 124; 28`; `Minimum = 1`; `Maximum = 2147483647`; `Value = 1`; `TabIndex = 3` | *(nenhum)* |
+| `Button` | `btnAdicionar` | `Location = 416; 22`; `Size = 140; 34`; `Text = Adicionar`; `TabIndex = 4` (configure também `FormCaixa.AcceptButton = btnAdicionar`!) | `Click` → `btnAdicionar_Click` |
+| `DataGridView` | `dgvCarrinho` | `Location = 0; 71`; `Size = 802; 245`; `ReadOnly = True`; `AllowUserToAddRows = False`; `AllowUserToDeleteRows = False`; `MultiSelect = False`; `RowHeadersVisible = False`; `SelectionMode = FullRowSelect`; `AutoSizeColumnsMode = Fill`; `Anchor = Top, Bottom, Left, Right`; `TabIndex = 5` | *(nenhum)* |
+| `Button` | `btnRemoverItem` | `Location = 0; 329`; `Size = 152; 34`; `Text = Remover seleção`; `Anchor = Bottom, Left`; `TabIndex = 6` | `Click` → `btnRemoverItem_Click` |
+| `Button` | `btnCancelarVenda` | `Location = 166; 329`; `Size = 158; 34`; `Text = Descartar carrinho`; `Anchor = Bottom, Left`; `TabIndex = 7` | `Click` → `btnCancelarVenda_Click` |
+| `Label` | `lblTotal` | `Location = 432; 393`; `Size = 370; 30`; `AutoSize = False`; `Text = Total previsto: R$ 0,00`; `Font = Segoe UI, 12, Bold`; `Anchor = Bottom, Left`; `TabIndex = 12` | *(nenhum)* |
 
 ### Passo 2 — Configurar as 5 Colunas de `dgvCarrinho` (`▶` → Editar Colunas...)
 

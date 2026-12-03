@@ -92,14 +92,14 @@ public Task<IReadOnlyList<ResumoVendaDto>> RelatorioAsync(SessaoUsuario sessao, 
 
 | Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
 | --- | --- | --- | --- |
-| `Label` | `lblInicio` | `Text = Data inicial`; `TabIndex = 0` | *(nenhum)* |
-| `DateTimePicker` | `dtpDataInicial` | `Format = Short`; `TabIndex = 1` | *(nenhum)* |
-| `Label` | `lblFim` | `Text = Data final`; `TabIndex = 2` | *(nenhum)* |
-| `DateTimePicker` | `dtpDataFinal` | `Format = Short`; `TabIndex = 3` | *(nenhum)* |
-| `Button` | `btnConsultar` | `Text = Consultar`; `TabIndex = 4` (configure `FormRelatorioVendas.AcceptButton = btnConsultar`!) | `Click` → `btnConsultar_Click` |
-| `DataGridView` | `dgvVendas` | `ReadOnly = True`; `AllowUserToAddRows = False`; `AllowUserToDeleteRows = False`; `MultiSelect = False`; `RowHeadersVisible = False`; `SelectionMode = FullRowSelect`; `AutoSizeColumnsMode = Fill`; `Anchor = Top, Bottom, Left, Right`; `TabIndex = 5` | *(nenhum)* |
-| `Label` | `lblQuantidadeVendas` | `Text = Vendas: 0`; `Anchor = Bottom, Left`; `TabIndex = 6` | *(nenhum)* |
-| `Label` | `lblFaturamentoTotal` | `Text = Faturamento: R$ 0,00`; `Anchor = Bottom, Left`; `TabIndex = 7` | *(nenhum)* |
+| `Label` | `lblInicio` | `Location = 24; 18`; `Size = 150; 26`; `AutoSize = False`; `Text = Data inicial`; `TabIndex = 0` | *(nenhum)* |
+| `DateTimePicker` | `dtpDataInicial` | `Location = 24; 44`; `Size = 149; 28`; `Format = Short`; `TabIndex = 1` | *(nenhum)* |
+| `Label` | `lblFim` | `Location = 190; 18`; `Size = 150; 26`; `AutoSize = False`; `Text = Data final`; `TabIndex = 2` | *(nenhum)* |
+| `DateTimePicker` | `dtpDataFinal` | `Location = 190; 44`; `Size = 149; 28`; `Format = Short`; `TabIndex = 3` | *(nenhum)* |
+| `Button` | `btnConsultar` | `Location = 355; 40`; `Size = 145; 34`; `Text = Consultar`; `TabIndex = 4` (configure `FormRelatorioVendas.AcceptButton = btnConsultar`!) | `Click` → `btnConsultar_Click` |
+| `DataGridView` | `dgvVendas` | `Location = 24; 88`; `Size = 742; 340`; `ReadOnly = True`; `AllowUserToAddRows = False`; `AllowUserToDeleteRows = False`; `MultiSelect = False`; `RowHeadersVisible = False`; `SelectionMode = FullRowSelect`; `AutoSizeColumnsMode = Fill`; `Anchor = Top, Bottom, Left, Right`; `TabIndex = 5` | *(nenhum)* |
+| `Label` | `lblQuantidadeVendas` | `Location = 24; 443`; `Size = 165; 26`; `AutoSize = False`; `Text = Vendas: 0`; `Anchor = Bottom, Left`; `TabIndex = 6` | *(nenhum)* |
+| `Label` | `lblFaturamentoTotal` | `Location = 205; 443`; `Size = 480; 26`; `AutoSize = False`; `Text = Faturamento: R$ 0,00`; `Anchor = Bottom, Left`; `TabIndex = 7` | *(nenhum)* |
 
 ### Passo 3 — Configurar as 5 Colunas de `dgvVendas` (`▶` → Editar Colunas...)
 

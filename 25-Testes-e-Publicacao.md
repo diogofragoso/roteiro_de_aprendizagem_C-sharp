@@ -18,7 +18,7 @@
 | Camada | O que comprova | O que **NÃO** comprova |
 | --- | --- | --- |
 | **Build `Release`** | Sintaxe, tipos, `Nullable` e contratos compatíveis. | Não prova regras de negócio nem SQL. |
-| **Verificações com Fakes (Offline)** | Encapsulamento de `Produto`, `Carrinho`, `Venda`, polimorfismo `IFormaPagamento`, `AutenticacaoService`, `ProdutoService`, `VendaService` e construtores dos 6 formulários . | Não prova `GET_LOCK`, `FOR UPDATE`, rollback InnoDB nem constraints SQL. |
+| **Verificações com Fakes (Offline)** | Encapsulamento de `Produto`, `Carrinho`, `Venda`, polimorfismo `IFormaPagamento`, `AutenticacaoService`, `ProdutoService`, `VendaService` e construtores dos 6 formulários. | Não prova `GET_LOCK`, `FOR UPDATE`, rollback InnoDB nem constraints SQL. |
 | **Integração no MySQL (`--integracao`)** | Atomicidade, rollback após escrita, disputa pelo último item, idempotência concorrente e relatório UTC. | Não prova navegação pelo teclado (`Tab`/`Enter`) nem usabilidade visual. |
 | **Teste Manual em Dupla** | Fluxo visual no Windows, mensagens amigáveis, teclado e execução do `.exe` fora do VS 2022. | Lento para repetir dezenas de fronteiras a cada alteração no código. |
 
@@ -421,7 +421,7 @@ static void Afirmar(bool condicao, string descricao)
 
 ### Executando e Fazendo a Prova de Regressão (`A25.02`)
 
-Adicione [VerificacaoMariaDb.cs](tests/MarketFlowApp.Verificacoes/VerificacaoMariaDb.cs) ao projeto de console, na mesma pasta de `Program.cs`. O arquivo fornece o executor chamado apenas com `--integracao`. As verificações offline rodam sem credenciais.
+Adicione [VerificacaoMariaDb.cs](tests/MarketFlowApp.Verificacoes/VerificacaoMariaDb.cs) ao projeto de console, na mesma pasta de `Program.cs`, antes de compilar. O arquivo fornece o executor chamado apenas com `--integracao`. As verificações offline rodam sem credenciais.
 1. No Terminal do VS 2022 (`Ctrl+'`), execute:
    ```powershell
    dotnet build MarketFlow.sln -c Release

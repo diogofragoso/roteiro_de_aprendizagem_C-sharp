@@ -60,7 +60,7 @@ sequenceDiagram
 ```json
 {
   "ConnectionStrings": {
-    "MarketFlow": "Server=127.0.0.1;Port=3306;Database=marketflow_db;User ID=marketflow_app;Password=TROQUE_ESTA_SENHA;DateTimeKind=Utc;"
+    "MarketFlow": "Server=127.0.0.1;Port=3306;Database=marketflow_db;User ID=marketflow_app;Password=TROQUE_ESTA_SENHA;SslMode=None;DateTimeKind=Utc;"
   }
 }
 ```
@@ -214,8 +214,8 @@ Antes de alterar o código de `FormLogin.cs`, abra `Views/FormLogin.cs` no **Des
 
 | Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
 | --- | --- | --- | --- |
-| `Button` | `btnTestarConexao` | `Text = Testar conexão`; `TabIndex = 5`; ao lado de `btnEntrar` | `Click` → `btnTestarConexao_Click` |
-| `Label` | `lblStatusConexao` | `Text = Aguardando teste de conexão.`; `AutoSize = False`; `Size = 416; 62`; `TabIndex = 6` | *(nenhum)* |
+| `Button` | `btnTestarConexao` | `Location = 222; 157`; `Size = 218; 34`; `Text = Testar conexão`; `TabIndex = 5`; ao lado de `btnEntrar` | `Click` → `btnTestarConexao_Click` |
+| `Label` | `lblStatusConexao` | `Location = 24; 208`; `Text = Aguardando teste de conexão.`; `AutoSize = False`; `Size = 416; 62`; `TabIndex = 6` | *(nenhum)* |
 | `FormLogin` | *(o próprio Form)* | Clique na área cinza do formulário → aba `⚡` | `Shown` → `FormLogin_Shown` |
 
 ### Arquivo 4: `Views/FormLogin.cs` (Etapa da Aula 13 — Mantendo o Construtor Vazio para o Designer!)
@@ -316,7 +316,7 @@ internal static class Program
 | Erro / Sintoma | Causa provável | Como resolver |
 | --- | --- | --- |
 | **"Copie appsettings.example.json..." mesmo com o arquivo criado** | `appsettings.local.json` ficou com *Copiar para Diretório de Saída = Não copiar*. | Selecione o arquivo → `F4` → **Copiar se for mais novo** e compile (`Ctrl+Shift+B`). |
-| **`Access denied for user 'marketflow_app'`** | Senha diferente do script `000` ou host `'127.0.0.1'` não autorizado. | Confira a porta, o usuário e se a senha do JSON corresponde à senha da conta técnica. Como administrador do banco, corrija a senha com `ALTER USER 'marketflow_app'@'localhost' IDENTIFIED BY 'NOVA_SENHA_LOCAL';` se precisar. `CREATE USER IF NOT EXISTS` preserva a senha de uma conta já criada. |
+| **`Access denied for user 'marketflow_app'`** | Senha diferente do script `000` ou host `'127.0.0.1'` não autorizado. | Confira a porta, o usuário e se a senha do JSON corresponde à senha da conta técnica. Como administrador do banco, corrija a senha das entradas `marketflow_app` para `localhost` e `127.0.0.1` com `ALTER USER` se precisar. `CREATE USER IF NOT EXISTS` preserva a senha de uma conta já criada. |
 | **Designer não abre após criar `FormLogin(MySqlDataSource)`** | Apagou o construtor sem parâmetros `public FormLogin()`. | Mantenha **sempre** o construtor vazio chamando `InitializeComponent()`. |
 
 Registre todas as evidências da [Aula 13 no Caderno de Atividades](ATIVIDADES-POR-CONCEITO.md#aula-13) usando o [Caderno de Evidências](CADERNO-DE-EVIDENCIAS.md).

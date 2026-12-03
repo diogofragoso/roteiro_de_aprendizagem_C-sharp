@@ -47,11 +47,11 @@
 
 | Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
 | --- | --- | --- | --- |
-| `Label` | `lblBoasVindas` | `Text = Administração`; `Font = Segoe UI, 13, Bold`; `TabIndex = 0` | *(nenhum)* |
-| `Button` | `btnProdutos` | `Text = Produtos e estoque`; `TabIndex = 1`; `Enabled = False` *(habilitamos na Aula 17!)* | `Click` → `btnProdutos_Click` |
-| `Button` | `btnUsuarios` | `Text = Usuários`; `TabIndex = 2`; `Enabled = False` *(habilitamos na Aula 24!)* | `Click` → `btnUsuarios_Click` |
-| `Button` | `btnRelatorio` | `Text = Relatório de vendas`; `TabIndex = 3`; `Enabled = False` *(habilitamos na Aula 23!)* | `Click` → `btnRelatorio_Click` |
-| `Button` | `btnSair` | `Text = Trocar usuário`; `TabIndex = 4` | `Click` → `btnSair_Click` |
+| `Label` | `lblBoasVindas` | `Location = 24; 24`; `Size = 416; 30`; `AutoSize = False`; `Text = Administração`; `Font = Segoe UI, 13, Bold`; `TabIndex = 0` | *(nenhum)* |
+| `Button` | `btnProdutos` | `Location = 24; 70`; `Size = 200; 34`; `Text = Produtos e estoque`; `TabIndex = 1`; `Enabled = False` *(habilitamos na Aula 17!)* | `Click` → `btnProdutos_Click` |
+| `Button` | `btnUsuarios` | `Location = 240; 70`; `Size = 200; 34`; `Text = Usuários`; `TabIndex = 2`; `Enabled = False` *(habilitamos na Aula 24!)* | `Click` → `btnUsuarios_Click` |
+| `Button` | `btnRelatorio` | `Location = 24; 120`; `Size = 200; 34`; `Text = Relatório de vendas`; `TabIndex = 3`; `Enabled = False` *(habilitamos na Aula 23!)* | `Click` → `btnRelatorio_Click` |
+| `Button` | `btnSair` | `Location = 234; 580`; `Location = 24; 185`; `Size = 200; 34`; `Text = Trocar usuário`; `TabIndex = 4` | `Click` → `btnSair_Click` |
 
 ### Código Completo de `Views/FormMenuAdmin.cs` (Etapa da Aula 15)
 
@@ -99,13 +99,13 @@ public partial class FormMenuAdmin : FormBase
 
 1. Clique direito na pasta **`Views`** → **Adicionar → Formulário (Windows Forms)...** → nomeie **`FormCaixa.cs`**.
 2. Troque `: Form` por **`: FormBase`** no `.cs`, compile (`Ctrl+Shift+B`) e abra o Designer (`Shift+F7`).
-3. Configure no formulário (`F4`): `Text = MarketFlow | Caixa`, `ClientSize = 850; 630`.
+3. Configure no formulário (`F4`): `Text = MarketFlow | Caixa`, `ClientSize = 850; 630`, `MinimumSize = 866; 669`.
 4. Arraste os controles iniciais abaixo *(na Aula 20 adicionaremos o painel `pnlEdicao` e a grade do carrinho acima deles!)*:
 
 | Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
 | --- | --- | --- | --- |
-| `Label` | `lblStatusOperacao` | `Text = Frente de caixa pronta (carrinho entra na Aula 20).`; `TabIndex = 1` | *(nenhum)* |
-| `Button` | `btnSair` | `Text = Trocar usuário`; `TabIndex = 3` | `Click` → `btnSair_Click` |
+| `Label` | `lblStatusOperacao` | `Location = 24; 531`; `Size = 802; 37`; `AutoSize = False`; `Text = Frente de caixa pronta (carrinho entra na Aula 20).`; `Anchor = Bottom, Left, Right`; `TabIndex = 1` | *(nenhum)* |
+| `Button` | `btnSair` | `Text = Trocar usuário`; `Anchor = Bottom, Left`; `TabIndex = 3` | `Click` → `btnSair_Click` |
 
 ### Código Completo de `Views/FormCaixa.cs` (Etapa da Aula 15)
 

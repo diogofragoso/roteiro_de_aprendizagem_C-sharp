@@ -60,11 +60,11 @@ Na **Caixa de Ferramentas (`Ctrl+Alt+X`)**, arraste os controles abaixo e config
 
 | Controle | `(Name)` | Propriedades a configurar | Motivo técnico |
 | --- | --- | --- | --- |
-| `Label` | `lblUsuario` | `Text` = `Usuário` | Permanece visível mesmo com o campo digitado (acessibilidade). |
-| `TextBox` | `txtUsuario` | `Text` vazio; `TabIndex` = `1`; `MaxLength` = `50` | É o primeiro campo navegável; `MaxLength = 50` casa com `varchar(50)` do banco! |
-| `Label` | `lblSenha` | `Text` = `Senha` | Rótulo claro do campo de senha. |
-| `TextBox` | `txtSenha` | `Text` vazio; `UseSystemPasswordChar` = `True`; `TabIndex` = `3`; `MaxLength` = `128` | Mascara caracteres na tela contra olhares externos (**atenção:** protege apenas a *tela*, não o banco — o hash entra na Aula 14!). |
-| `Button` | `btnEntrar` | `Text` = `Entrar`; `TabIndex` = `4` | Permite chegar ao botão usando apenas `Tab`. |
+| `Label` | `lblUsuario` | `Location = 24; 24`; `Size = 150; 26`; `AutoSize = False`; `TabIndex = 0`; `Text` = `Usuário` | Permanece visível mesmo com o campo digitado (acessibilidade). |
+| `TextBox` | `txtUsuario` | `Location = 24; 50`; `Size = 416; 28`; `Text` vazio; `TabIndex` = `1`; `MaxLength` = `50` | É o primeiro campo navegável; `MaxLength = 50` casa com `varchar(50)` do banco! |
+| `Label` | `lblSenha` | `Location = 24; 86`; `Size = 150; 26`; `AutoSize = False`; `TabIndex = 2`; `Text` = `Senha` | Rótulo claro do campo de senha. |
+| `TextBox` | `txtSenha` | `Location = 24; 112`; `Size = 416; 28`; `Text` vazio; `UseSystemPasswordChar` = `True`; `TabIndex` = `3`; `MaxLength` = `128` | Mascara caracteres na tela contra olhares externos (**atenção:** protege apenas a *tela*, não o banco — o hash entra na Aula 14!). |
+| `Button` | `btnEntrar` | `Location = 24; 157`; `Size = 180; 34`; `Text` = `Entrar`; `TabIndex` = `4` | Permite chegar ao botão usando apenas `Tab`. |
 
 ### Passo 3 — Configurar a Tecla `Enter` (`AcceptButton`)
 1. Clique na área vazia do `FormLogin`, pressione **`F4`**, localize **`AcceptButton`** e selecione **`btnEntrar`**.

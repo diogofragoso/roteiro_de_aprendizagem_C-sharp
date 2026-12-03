@@ -148,10 +148,10 @@ public Task<IReadOnlyList<Produto>> ListarAsync(SessaoUsuario sessao, string bus
 
 | Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
 | --- | --- | --- | --- |
-| `Label` | `lblBusca` | `Text = Nome ou código`; `TabIndex = 0` | *(nenhum)* |
-| `TextBox` | `txtBusca` | `MaxLength = 120`; `Anchor = Top, Left, Right`; `TabIndex = 1` | *(nenhum)* |
-| `Button` | `btnBuscar` | `Text = Buscar`; `Anchor = Top, Right`; `TabIndex = 2` | `Click` → `btnBuscar_Click` |
-| `DataGridView` | `dgvProdutos` | `ReadOnly = True`; `AllowUserToAddRows = False`; `AllowUserToDeleteRows = False`; `MultiSelect = False`; `RowHeadersVisible = False`; `SelectionMode = FullRowSelect`; `AutoSizeColumnsMode = Fill`; `Anchor = Top, Bottom, Left, Right`; `TabIndex = 3` | *(nenhum)* |
+| `Label` | `lblBusca` | `Location = 24; 18`; `Size = 150; 26`; `AutoSize = False`; `Text = Nome ou código`; `TabIndex = 0` | *(nenhum)* |
+| `TextBox` | `txtBusca` | `Location = 24; 44`; `Size = 640; 28`; `MaxLength = 120`; `Anchor = Top, Left, Right`; `TabIndex = 1` | *(nenhum)* |
+| `Button` | `btnBuscar` | `Location = 688; 40`; `Size = 134; 34`; `Text = Buscar`; `Anchor = Top, Right`; `TabIndex = 2` | `Click` → `btnBuscar_Click` |
+| `DataGridView` | `dgvProdutos` | `Location = 24; 88`; `Size = 798; 270`; `ReadOnly = True`; `AllowUserToAddRows = False`; `AllowUserToDeleteRows = False`; `MultiSelect = False`; `RowHeadersVisible = False`; `SelectionMode = FullRowSelect`; `AutoSizeColumnsMode = Fill`; `Anchor = Top, Bottom, Left, Right`; `TabIndex = 3` | *(nenhum)* |
 
 ### Passo 3 — Configurar as 5 Colunas de `dgvProdutos` no Editor Visual do VS 2022
 Clique na setinha **`▶`** no canto superior direito da `dgvProdutos` → **Editar Colunas...** → clique em **Adicionar...** para cada linha abaixo:

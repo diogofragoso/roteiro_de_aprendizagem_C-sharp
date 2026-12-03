@@ -66,17 +66,17 @@ Abra **`Views/FormProdutos.cs`** no Designer (`Shift+F7`) e adicione **todos os 
 
 | Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
 | --- | --- | --- | --- |
-| `Label` | `lblEdicao` | `Text = Novo produto`; `Font = Segoe UI, 11, Bold`; `Anchor = Bottom, Left`; `TabIndex = 4` | *(nenhum)* |
-| `Label` | `lblCodigo` | `Text = Código`; `Anchor = Bottom, Left`; `TabIndex = 5` | *(nenhum)* |
-| `TextBox` | `txtCodigo` | `MaxLength = 30`; `Anchor = Bottom, Left`; `TabIndex = 6` | *(nenhum)* |
-| `Label` | `lblNome` | `Text = Nome`; `Anchor = Bottom, Left`; `TabIndex = 7` | *(nenhum)* |
-| `TextBox` | `txtNome` | `MaxLength = 120`; `Anchor = Bottom, Left`; `TabIndex = 8` | *(nenhum)* |
-| `Label` | `lblPreco` | `Text = Preço (R$)`; `Anchor = Bottom, Left`; `TabIndex = 9` | *(nenhum)* |
-| `NumericUpDown` | `numPreco` | `DecimalPlaces = 2`; `Maximum = 99999999,99`; `ThousandsSeparator = True`; `Value = 0`; `Anchor = Bottom, Left`; `TabIndex = 10` | *(nenhum)* |
-| `Button` | `btnNovo` | `Text = Novo`; `Anchor = Bottom, Left`; `TabIndex = 11` | `Click` → `btnNovo_Click` |
-| `Button` | `btnEditar` | `Text = Editar seleção`; `Anchor = Bottom, Left`; `TabIndex = 12` | `Click` → `btnEditar_Click` |
-| `Button` | `btnSalvar` | `Text = Salvar`; `Anchor = Bottom, Left`; `TabIndex = 13` | `Click` → `btnSalvar_Click` |
-| `Button` | `btnInativar` | `Text = Inativar seleção`; `Anchor = Bottom, Left`; `TabIndex = 14` | `Click` → `btnInativar_Click` |
+| `Label` | `lblEdicao` | `Location = 24; 369`; `Size = 798; 26`; `AutoSize = False`; `Text = Novo produto`; `Font = Segoe UI, 11, Bold`; `Anchor = Bottom, Left`; `TabIndex = 4` | *(nenhum)* |
+| `Label` | `lblCodigo` | `Location = 24; 406`; `Size = 140; 26`; `AutoSize = False`; `Text = Código`; `Anchor = Bottom, Left`; `TabIndex = 5` | *(nenhum)* |
+| `TextBox` | `txtCodigo` | `Location = 24; 430`; `Size = 153; 28`; `MaxLength = 30`; `Anchor = Bottom, Left`; `TabIndex = 6` | *(nenhum)* |
+| `Label` | `lblNome` | `Location = 192; 406`; `Size = 140; 26`; `AutoSize = False`; `Text = Nome`; `Anchor = Bottom, Left`; `TabIndex = 7` | *(nenhum)* |
+| `TextBox` | `txtNome` | `Location = 192; 430`; `Size = 337; 28`; `MaxLength = 120`; `Anchor = Bottom, Left`; `TabIndex = 8` | *(nenhum)* |
+| `Label` | `lblPreco` | `Location = 544; 406`; `Size = 140; 26`; `AutoSize = False`; `Text = Preço (R$)`; `Anchor = Bottom, Left`; `TabIndex = 9` | *(nenhum)* |
+| `NumericUpDown` | `numPreco` | `Location = 544; 430`; `Size = 130; 28`; `DecimalPlaces = 2`; `Maximum = 99999999,99`; `ThousandsSeparator = True`; `Value = 0`; `Anchor = Bottom, Left`; `TabIndex = 10` | *(nenhum)* |
+| `Button` | `btnNovo` | `Location = 24; 474`; `Size = 125; 34`; `Text = Novo`; `Anchor = Bottom, Left`; `TabIndex = 11` | `Click` → `btnNovo_Click` |
+| `Button` | `btnEditar` | `Location = 161; 474`; `Size = 125; 34`; `Text = Editar seleção`; `Anchor = Bottom, Left`; `TabIndex = 12` | `Click` → `btnEditar_Click` |
+| `Button` | `btnSalvar` | `Location = 298; 474`; `Size = 125; 34`; `Text = Salvar`; `Anchor = Bottom, Left`; `TabIndex = 13` | `Click` → `btnSalvar_Click` |
+| `Button` | `btnInativar` | `Location = 435; 474`; `Size = 142; 34`; `Text = Inativar seleção`; `Anchor = Bottom, Left`; `TabIndex = 14` | `Click` → `btnInativar_Click` |
 
 ---
 
