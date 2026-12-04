@@ -6,6 +6,7 @@ using MySqlConnector;
 
 namespace MarketFlowApp.Views;
 
+/// <summary>Alterna entre cadastro do primeiro administrador e login de uma conta existente.</summary>
 public partial class FormLogin : FormBase
 {
     private readonly AutenticacaoService _autenticacao = null!;
@@ -14,6 +15,7 @@ public partial class FormLogin : FormBase
 
     public SessaoUsuario? SessaoAutenticada { get; private set; }
 
+    // O construtor sem parâmetros permite que o Designer do Windows Forms monte a interface.
     public FormLogin() => InitializeComponent();
 
     public FormLogin(AutenticacaoService autenticacao, bool apenasPreparacao = false) : this()
@@ -43,6 +45,7 @@ public partial class FormLogin : FormBase
         lblStatusConexao.Text = mensagem;
     }
 
+    // A consulta à tabela de usuários testa o banco e identifica qual modo a janela deve mostrar.
     private Task VerificarAcessoAsync() => ExecutorSeguroUi.ExecutarAsync(this, async () =>
     {
         lblStatusConexao.Text = "Testando conexão…";
@@ -125,6 +128,7 @@ public partial class FormLogin : FormBase
             return;
         }
 
+        // O Program usa o resultado do diálogo e a sessão para abrir a janela do perfil.
         SessaoAutenticada = sessao;
         DialogResult = DialogResult.OK;
         Close();

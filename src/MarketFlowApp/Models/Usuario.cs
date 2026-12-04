@@ -1,5 +1,6 @@
 namespace MarketFlowApp.Models;
 
+/// <summary>Representa uma conta com o nome normalizado, o hash da senha e o perfil de acesso.</summary>
 public sealed class Usuario : EntidadeBase
 {
     public Usuario(int id, string username, string senhaHash, PerfilUsuario perfil) : base(id)
@@ -20,6 +21,7 @@ public sealed class Usuario : EntidadeBase
 
     public static string NormalizarUsername(string username)
     {
+        // Usa a mesma forma do nome de usuário ao cadastrar e ao procurar uma conta no login.
         username = username.Trim().ToLowerInvariant();
         if (username.Length is < 3 or > 50 || username.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '.'))
             throw new ArgumentException("Usuário: use de 3 a 50 letras sem acentos, números ou ponto.");

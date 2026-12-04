@@ -7,12 +7,14 @@ using MarketFlowApp.Verificacoes;
 using MarketFlowApp.Verificacoes.Fakes;
 using MarketFlowApp.Views;
 
+// Com --integracao, executa os cenários que exigem um MariaDB/MySQL de laboratório.
 if (args.Contains("--integracao"))
 {
     await VerificacaoMariaDb.ExecutarAsync(args.Contains("--rollback-venda"));
     return;
 }
 
+// Cada entrada associa o nome do cenário ao método executado na suíte sem banco.
 var casos = new (string Nome, Func<Task> Executar)[]
 {
     ("Produto valida preço, código e nome", ValidarProduto),
@@ -77,6 +79,7 @@ static async Task ValidarEstoque()
     Afirmar(produto.Estoque == int.MaxValue && produto.Ativo, "Limite de estoque");
 }
 
+// Confere o agrupamento, o limite de estoque e a proteção da coleção exposta à tela.
 static async Task ValidarCarrinho()
 {
     var produto = new Produto(1, "A", "Arroz", 2m, 3);
@@ -103,6 +106,7 @@ static async Task ValidarPagamento()
     await RejeitarAsync<ArgumentException>(() => pix.ValidarPagamento(10m, 11m));
 }
 
+// Altera o produto e a coleção originais para conferir se a venda conserva os dados já confirmados.
 static async Task ValidarVenda()
 {
     var produto = new Produto(1, "A", "Arroz", 2m, 2);
@@ -159,6 +163,7 @@ static async Task ValidarServicos()
     await RejeitarTarefaAsync<InvalidOperationException>(() => servico.ReporEstoqueAsync(admin, produto.Id, 1));
 }
 
+// Os fakes permitem inspecionar o pedido e o período repassados pelo serviço.
 static async Task ValidarPedidoERelatorio()
 {
     var admin = new SessaoUsuario(1, "adm", PerfilUsuario.Administrador);
@@ -202,6 +207,7 @@ static async Task ValidarConfiguracao()
     }
 }
 
+// Os formulários são construídos em uma thread STA, como no aplicativo WinForms.
 static void ValidarConstrutoresDosFormularios()
 {
     Exception? falha = null;
@@ -241,6 +247,7 @@ static Task RejeitarAsync<T>(Action acao) where T : Exception => RejeitarTarefaA
     return Task.CompletedTask;
 });
 
+// Um cenário de rejeição passa quando a ação lança a exceção esperada.
 static async Task RejeitarTarefaAsync<T>(Func<Task> acao) where T : Exception
 {
     try

@@ -1,7 +1,9 @@
 namespace MarketFlowApp.Models;
 
+/// <summary>Reúne os dados do produto e as regras de cadastro e estoque.</summary>
 public sealed class Produto : EntidadeBase
 {
+    // O limite corresponde à coluna DECIMAL(10,2), com oito dígitos inteiros e dois decimais.
     public const decimal PrecoMaximo = 99_999_999.99m;
 
     public Produto(int id, string codigo, string nome, decimal preco, int estoque = 0, bool ativo = true)
@@ -13,6 +15,7 @@ public sealed class Produto : EntidadeBase
         Ativo = ativo;
     }
 
+    // Os setters privados direcionam as mudanças de estado aos métodos do produto.
     public string Codigo { get; private set; } = string.Empty;
     public string Nome { get; private set; } = string.Empty;
     public decimal Preco { get; private set; }
@@ -21,6 +24,7 @@ public sealed class Produto : EntidadeBase
 
     public void AtualizarCadastro(string codigo, string nome, decimal preco)
     {
+        // Normaliza e valida todos os campos antes de alterar o cadastro, evitando uma edição parcial.
         codigo = codigo.Trim();
         nome = nome.Trim();
         if (codigo.Length is < 1 or > 30)
@@ -48,6 +52,7 @@ public sealed class Produto : EntidadeBase
     public void ReporEstoque(int quantidade)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantidade);
+        // Verifica o espaço disponível no tipo int antes de somar ao estoque.
         if (!Ativo || quantidade > int.MaxValue - Estoque)
             throw new InvalidOperationException("O produto está inativo ou a reposição ultrapassa o limite de estoque.");
         Estoque += quantidade;

@@ -5,6 +5,7 @@ using MarketFlowApp.Views.Helpers;
 
 namespace MarketFlowApp.Views;
 
+/// <summary>Recebe os dados da nova conta e chama o serviço responsável pelo cadastro.</summary>
 public partial class FormUsuarios : FormBase
 {
     private readonly SessaoUsuario _sessao = null!;
@@ -17,6 +18,7 @@ public partial class FormUsuarios : FormBase
         AutorizacaoService.ExigirAdministrador(sessao);
         _sessao = sessao;
         _autenticacao = autenticacao;
+        // Preenche o seletor com os valores do enum e oferece Caixa como padrão.
         cmbPerfil.DataSource = Enum.GetValues<PerfilUsuario>();
         cmbPerfil.SelectedItem = PerfilUsuario.Caixa;
     }

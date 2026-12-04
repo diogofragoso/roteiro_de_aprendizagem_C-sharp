@@ -3,6 +3,7 @@ using MarketFlowApp.Services;
 
 namespace MarketFlowApp.Views;
 
+/// <summary>Abre as telas administrativas usando a sessão e os serviços já criados.</summary>
 public partial class FormMenuAdmin : FormBase
 {
     private readonly SessaoUsuario _sessao = null!;
@@ -22,6 +23,7 @@ public partial class FormMenuAdmin : FormBase
         lblBoasVindas.Text = $"Olá, {sessao.Username}";
     }
 
+    // As telas filhas são modais. O menu volta a receber interação quando a janela filha fecha.
     private void btnProdutos_Click(object? sender, EventArgs e)
     {
         using var janela = new FormProdutos(_sessao, _produtos);

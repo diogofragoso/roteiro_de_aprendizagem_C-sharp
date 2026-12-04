@@ -20,6 +20,8 @@ Importe [database/003-vendas.sql](database/003-vendas.sql) no phpMyAdmin (ou exe
 ```sql
 USE marketflow_db;
 
+-- O cabeçalho guarda o pagamento e o operador. A operação única impede duas vendas com o mesmo identificador.
+-- O índice por data apoia as consultas de relatório por período.
 CREATE TABLE venda (
     id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     operacao CHAR(36) NOT NULL UNIQUE,
@@ -34,6 +36,8 @@ CREATE TABLE venda (
     INDEX ix_venda_criado_em (criado_em)
 ) ENGINE=InnoDB;
 
+-- O nome e o preço unitário registram o estado do produto no momento da venda.
+-- A chave composta permite uma linha por produto em cada venda.
 CREATE TABLE venda_item (
     venda_id INT NOT NULL,
     produto_id INT NOT NULL,

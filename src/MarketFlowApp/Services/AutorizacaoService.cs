@@ -3,6 +3,7 @@ using MarketFlowApp.Models.Dtos;
 
 namespace MarketFlowApp.Services;
 
+/// <summary>Verifica se o perfil da sessão autenticada tem permissão para executar uma operação.</summary>
 public static class AutorizacaoService
 {
     public static void ExigirAdministrador(SessaoUsuario sessao)

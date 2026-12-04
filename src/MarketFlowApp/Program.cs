@@ -10,15 +10,18 @@ namespace MarketFlowApp;
 
 internal static class Program
 {
+    // O Windows Forms usa o modelo STA na thread principal da interface.
     [STAThread]
     private static void Main(string[] args)
     {
+        // A cultura brasileira define a formatação padrão de valores e datas.
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("pt-BR");
         CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("pt-BR");
         ApplicationConfiguration.Initialize();
 
         try
         {
+            // Monta as dependências do aplicativo. Os serviços recebem os repositórios que acessam o banco.
             using var banco = BancoDados.Criar();
             var usuarios = new UsuarioRepository(banco);
             var produtos = new ProdutoRepository(banco);
@@ -26,6 +29,7 @@ internal static class Program
             var produtoService = new ProdutoService(produtos);
             var vendaService = new VendaService(new VendaRepository(banco), produtos);
 
+            // Este modo de laboratório abre apenas a preparação do primeiro administrador.
             if (args.Contains("--preparar-admin"))
             {
                 using var preparacao = new FormLogin(autenticacao, apenasPreparacao: true);
@@ -33,12 +37,14 @@ internal static class Program
                 return;
             }
 
+            // Ao fechar a janela do perfil, o laço volta ao login para permitir a troca de usuário.
             while (true)
             {
                 using var login = new FormLogin(autenticacao);
                 if (login.ShowDialog() != DialogResult.OK || login.SessaoAutenticada is not { } sessao)
                     return;
 
+                // Este modo abre diretamente o cadastro de contas após autenticar um administrador.
                 if (args.Contains("--preparar-caixa"))
                 {
                     AutorizacaoService.ExigirAdministrador(sessao);

@@ -4,6 +4,7 @@ using MarketFlowApp.Views.Helpers;
 
 namespace MarketFlowApp.Views;
 
+/// <summary>Consulta vendas por período e mostra a quantidade e o faturamento na tela administrativa.</summary>
 public partial class FormRelatorioVendas : FormBase
 {
     private readonly SessaoUsuario _sessao = null!;
@@ -32,6 +33,8 @@ public partial class FormRelatorioVendas : FormBase
             if (fim < inicio)
                 throw new ArgumentException("A data final deve ser igual ou posterior à data inicial.");
 
+            // Usa a meia-noite do dia seguinte como fim exclusivo para incluir toda a data final.
+            // A consulta recebe UTC e a grade apresenta o horário local.
             var vendas = await _vendas.RelatorioAsync(_sessao, inicio.ToUniversalTime(), fim.AddDays(1).ToUniversalTime());
             dgvVendas.DataSource = vendas.Select(venda => new
             {

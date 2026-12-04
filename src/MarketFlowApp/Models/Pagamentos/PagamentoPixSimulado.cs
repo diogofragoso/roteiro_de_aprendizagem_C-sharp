@@ -1,5 +1,6 @@
 namespace MarketFlowApp.Models.Pagamentos;
 
+/// <summary>Simula um PIX pelo valor exato da venda, com troco zero.</summary>
 public sealed class PagamentoPixSimulado : IFormaPagamento
 {
     public string Codigo => "PixSimulado";

@@ -5,6 +5,7 @@ using MarketFlowApp.Repositories;
 
 namespace MarketFlowApp.Services;
 
+/// <summary>Autoriza operações do caixa e consultas administrativas de vendas.</summary>
 public sealed class VendaService
 {
     private readonly IVendaRepository _vendas;
@@ -33,6 +34,7 @@ public sealed class VendaService
             || itens.Select(item => item.ProdutoId).Distinct().Count() != itens.Count)
             throw new RegraVendaException("Adicione itens válidos e agrupe os produtos repetidos antes de finalizar.");
 
+        // Envia apenas IDs e quantidades. O repositório recalcula a venda com os preços atuais.
         var pedidos = itens.Select(item => new PedidoItemDto(item.ProdutoId, item.Quantidade)).ToArray();
         return _vendas.FinalizarVendaAsync(operacao, sessao.Id, pedidos, formaPagamento, recebido);
     }
@@ -40,6 +42,7 @@ public sealed class VendaService
     public Task<IReadOnlyList<ResumoVendaDto>> RelatorioAsync(SessaoUsuario sessao, DateTime inicioUtc, DateTime fimExclusivoUtc)
     {
         AutorizacaoService.ExigirAdministrador(sessao);
+        // O período inclui o início e exclui o fim. A tela converte as datas para UTC antes da consulta.
         if (inicioUtc.Kind != DateTimeKind.Utc || fimExclusivoUtc.Kind != DateTimeKind.Utc || fimExclusivoUtc <= inicioUtc)
             throw new ArgumentException("Informe um intervalo UTC válido.");
         return _vendas.RelatorioAsync(inicioUtc, fimExclusivoUtc);

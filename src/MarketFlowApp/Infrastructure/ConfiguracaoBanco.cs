@@ -3,12 +3,14 @@ using MySqlConnector;
 
 namespace MarketFlowApp.Infrastructure;
 
+/// <summary>Carrega e valida a configuração da conexão com o banco.</summary>
 public static class ConfiguracaoBanco
 {
     public static string Ler() => Ler(AppContext.BaseDirectory, Environment.GetEnvironmentVariable("MARKETFLOW_DB"));
 
     public static string Ler(string pasta, string? variavel)
     {
+        // A variável de ambiente tem prioridade. Quando está vazia, procura o arquivo local na pasta indicada.
         var conexao = variavel;
         if (string.IsNullOrWhiteSpace(conexao))
         {
@@ -30,6 +32,8 @@ public static class ConfiguracaoBanco
             throw new InvalidOperationException("Preencha a conexão do MarketFlow.");
         try
         {
+            // O conector marca as datas lidas como UTC e conta linhas encontradas pelo UPDATE,
+            // inclusive quando os valores gravados são iguais aos anteriores.
             var opcoes = new MySqlConnectionStringBuilder(conexao)
             {
                 DateTimeKind = MySqlDateTimeKind.Utc,

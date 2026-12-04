@@ -8,6 +8,7 @@ using MySqlConnector;
 
 namespace MarketFlowApp.Verificacoes;
 
+/// <summary>Exercita os repositórios com o banco real para verificar transações e concorrência.</summary>
 internal static class VerificacaoMariaDb
 {
     public static async Task ExecutarAsync(bool testarRollbackVenda)
@@ -31,6 +32,7 @@ internal static class VerificacaoMariaDb
         string senha = Guid.NewGuid().ToString("N");
 
         Checar(await autenticacao.PrimeiroAcessoAsync(), "Detecta tabela vazia no primeiro acesso");
+        // Dispara dois cadastros iniciais para verificar se o banco permite somente um administrador inicial.
         var primeiros = await Task.WhenAll(
             autenticacao.PrepararAdministradorAsync("verify.adm1", senha),
             autenticacao.PrepararAdministradorAsync("verify.adm2", senha));
@@ -61,6 +63,7 @@ internal static class VerificacaoMariaDb
         Guid operacao = Guid.NewGuid();
         var dinheiro = new PagamentoDinheiro();
         DateTime inicio = DateTime.UtcNow.AddMinutes(-1);
+        // Repete o mesmo Guid em chamadas concorrentes e confere se o saldo diminui uma única vez.
         var confirmacoes = await Task.WhenAll(
             vendaService.FinalizarVendaAsync(caixa, operacao, itens, dinheiro, 15m),
             vendaService.FinalizarVendaAsync(caixa, operacao, itens, dinheiro, 15m));
@@ -68,6 +71,7 @@ internal static class VerificacaoMariaDb
             && (await BuscarAsync(produtos, codigo)).Estoque == 1, "Idempotência concorrente");
 
         var pix = new PagamentoPixSimulado();
+        // Duas sessões tentam comprar a última unidade em vendas distintas.
         var ultimas = await Task.WhenAll(
             TentarVenderAsync(vendaService, caixa, itens, pix),
             TentarVenderAsync(vendaService, caixa2, itens, pix));
@@ -102,6 +106,7 @@ internal static class VerificacaoMariaDb
         Console.WriteLine("Integração MariaDB/MySQL aprovada.");
     }
 
+    // Depois da falha provocada no banco de laboratório, confere o saldo e os registros da venda.
     private static async Task VerificarRollbackVendaAsync(SessaoUsuario caixa, SessaoUsuario admin,
         ProdutoRepository produtos, ProdutoService produtoService, VendaService vendaService, MySqlDataSource banco)
     {

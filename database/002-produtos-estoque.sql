@@ -1,5 +1,6 @@
 USE marketflow_db;
 
+-- Cada código é único. Um produto novo começa ativo e com estoque zero por padrão.
 CREATE TABLE produto (
     id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     codigo VARCHAR(30) NOT NULL UNIQUE CHECK (CHAR_LENGTH(TRIM(codigo)) >= 1),
@@ -9,6 +10,8 @@ CREATE TABLE produto (
     ativo BOOLEAN NOT NULL DEFAULT TRUE CHECK (ativo IN (0, 1))
 ) ENGINE=InnoDB;
 
+-- O histórico identifica produto, usuário e horário UTC. A quantidade representa a variação do saldo.
+-- As chaves estrangeiras exigem que o usuário e o produto referenciados existam.
 CREATE TABLE movimento_estoque (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     produto_id INT NOT NULL,

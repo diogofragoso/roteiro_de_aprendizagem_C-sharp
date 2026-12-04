@@ -4,6 +4,7 @@ using MarketFlowApp.Repositories;
 
 namespace MarketFlowApp.Verificacoes.Fakes;
 
+/// <summary>Simula confirmações por Guid e registra os argumentos recebidos nas consultas.</summary>
 internal sealed class FakeVendaRepository : IVendaRepository
 {
     private readonly Dictionary<Guid, VendaConfirmadaDto> _confirmadas = new();
@@ -17,6 +18,7 @@ internal sealed class FakeVendaRepository : IVendaRepository
             return Task.FromResult(existente);
 
         UltimosItens = itens.ToArray();
+        // Usa um total fixo para testar o repasse dos dados pelo serviço sem consultar preços ou estoque.
         const decimal totalSimulado = 10m;
         formaPagamento.ValidarPagamento(totalSimulado, recebido);
         var confirmada = new VendaConfirmadaDto(_confirmadas.Count + 1, totalSimulado, recebido, formaPagamento.Codigo);

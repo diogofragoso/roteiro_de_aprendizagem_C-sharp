@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 
 namespace MarketFlowApp.Services;
 
+/// <summary>Valida credenciais, cria contas e devolve os dados da sessão autenticada.</summary>
 public sealed class AutenticacaoService
 {
     private const int TamanhoMinimoSenha = 6;
@@ -38,6 +39,7 @@ public sealed class AutenticacaoService
         if (resultado == PasswordVerificationResult.Failed)
             return null;
 
+        // Um login válido também permite migrar um hash antigo para o padrão atual da biblioteca.
         if (resultado == PasswordVerificationResult.SuccessRehashNeeded)
         {
             usuario.AtualizarHash(_hasher.HashPassword(usuario.Username, senha));
@@ -55,6 +57,7 @@ public sealed class AutenticacaoService
     public async Task<SessaoUsuario?> PrepararAdministradorAsync(string username, string senha)
     {
         var usuario = CriarUsuario(username, senha, PerfilUsuario.Administrador);
+        // O repositório garante que só a primeira solicitação bem-sucedida cria a conta inicial.
         int? id = await _usuarios.TentarCriarPrimeiroAdministradorAsync(usuario);
         return id is int idCriado ? new SessaoUsuario(idCriado, usuario.Username, usuario.Perfil) : null;
     }
@@ -64,6 +67,7 @@ public sealed class AutenticacaoService
         username = Usuario.NormalizarUsername(username);
         if (senha.Length is < TamanhoMinimoSenha or > TamanhoMaximoSenha)
             throw new ArgumentException($"Use uma senha de {TamanhoMinimoSenha} a {TamanhoMaximoSenha} caracteres.");
+        // O PasswordHasher gera um salt e o inclui no valor que será guardado com o hash.
         return new Usuario(0, username, _hasher.HashPassword(username, senha), perfil);
     }
 }

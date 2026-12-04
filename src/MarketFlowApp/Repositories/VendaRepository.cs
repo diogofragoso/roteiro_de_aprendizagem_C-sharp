@@ -6,6 +6,7 @@ using MySqlConnector;
 
 namespace MarketFlowApp.Repositories;
 
+/// <summary>Confirma vendas e baixas de estoque em uma transação e consulta o histórico por período.</summary>
 public sealed class VendaRepository : IVendaRepository
 {
     private readonly MySqlDataSource _banco;
@@ -15,16 +16,20 @@ public sealed class VendaRepository : IVendaRepository
     public async Task<VendaConfirmadaDto> FinalizarVendaAsync(Guid operacao, int usuarioId,
         IReadOnlyList<PedidoItemDto> itens, IFormaPagamento formaPagamento, decimal recebido)
     {
+        // Duas tentativas com o mesmo Guid aguardam o mesmo bloqueio nomeado.
         string chave = $"marketflow:venda:{operacao:D}";
         await using var conexao = await _banco.OpenConnectionAsync();
         await BloqueioNomeado.AdquirirAsync(conexao, chave);
         try
         {
             await using var transacao = await conexao.BeginTransactionAsync();
+            // Se uma tentativa anterior já gravou a venda, devolve a confirmação existente sem baixar estoque de novo.
             var confirmada = await BuscarOperacaoAsync(conexao, transacao, operacao, usuarioId);
             if (confirmada is not null)
                 return confirmada;
 
+            // Lê preço e saldo atuais. O FOR UPDATE bloqueia cada produto até o fim da transação.
+            // A ordem por ID reduz o risco de impasse quando vendas diferentes têm produtos em comum.
             var confirmados = new List<ItemVenda>();
             foreach (var item in itens.OrderBy(item => item.ProdutoId))
             {
@@ -51,6 +56,7 @@ public sealed class VendaRepository : IVendaRepository
                 throw new RegraVendaException(ex.Message);
             }
 
+            // Grava o cabeçalho, os dados históricos dos itens, a baixa e seus movimentos na mesma transação.
             int vendaId = await InserirVendaAsync(conexao, transacao, venda);
             foreach (var item in venda.Itens)
             {
@@ -81,6 +87,7 @@ public sealed class VendaRepository : IVendaRepository
                 var movimento = new MovimentoEstoque(item.ProdutoId, venda.UsuarioId, -item.Quantidade, "Venda");
                 await ProdutoRepository.RegistrarMovimentoAsync(conexao, transacao, movimento);
             }
+            // O commit confirma o conjunto. Uma falha antes dele desfaz as alterações ao descartar a transação.
             await transacao.CommitAsync();
             return new VendaConfirmadaDto(vendaId, venda.Total, venda.Recebido, venda.FormaPagamento);
         }
@@ -100,6 +107,7 @@ public sealed class VendaRepository : IVendaRepository
         await using var leitor = await cmd.ExecuteReaderAsync();
         if (!await leitor.ReadAsync())
             return null;
+        // Confere se a confirmação encontrada pertence ao mesmo operador.
         if (leitor.GetInt32(1) != usuarioId)
             throw new RegraVendaException("Esta operação pertence a outra sessão de caixa.");
         return new VendaConfirmadaDto(leitor.GetInt32(0), leitor.GetDecimal(2), leitor.GetDecimal(3), leitor.GetString(4));
@@ -120,6 +128,7 @@ public sealed class VendaRepository : IVendaRepository
         return checked((int)cmd.LastInsertedId);
     }
 
+    // Usa um limite final exclusivo para que períodos adjacentes não contem a mesma venda duas vezes.
     public async Task<IReadOnlyList<ResumoVendaDto>> RelatorioAsync(DateTime inicioUtc, DateTime fimExclusivoUtc)
     {
         await using var conexao = await _banco.OpenConnectionAsync();

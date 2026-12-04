@@ -1,10 +1,12 @@
 namespace MarketFlowApp.Models;
 
+/// <summary>Representa uma linha do carrinho com os dados do produto consultado na hora da inclusão.</summary>
 public sealed class ItemCarrinho
 {
     public ItemCarrinho(Produto produto, int quantidade)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(produto.Id);
+        // Esta conferência usa o estoque consultado. O banco confere o saldo novamente ao finalizar.
         produto.GarantirDisponibilidade(quantidade);
         ProdutoId = produto.Id;
         Codigo = produto.Codigo;

@@ -4,6 +4,7 @@ using MySqlConnector;
 
 namespace MarketFlowApp.Repositories;
 
+/// <summary>Consulta e grava contas no banco MySQL.</summary>
 public sealed class UsuarioRepository : IUsuarioRepository
 {
     private readonly MySqlDataSource _banco;
@@ -42,6 +43,7 @@ public sealed class UsuarioRepository : IUsuarioRepository
         if (usuario.Perfil != PerfilUsuario.Administrador)
             throw new ArgumentException("A primeira conta deve ser de administrador.");
 
+        // O bloqueio cobre tanto a conferência da tabela vazia quanto a inserção da primeira conta.
         const string chave = "marketflow_db:primeiro-admin";
         await using var conexao = await _banco.OpenConnectionAsync();
         await BloqueioNomeado.AdquirirAsync(conexao, chave);
@@ -73,6 +75,7 @@ public sealed class UsuarioRepository : IUsuarioRepository
         return Convert.ToBoolean(await cmd.ExecuteScalarAsync());
     }
 
+    // Devolve o ID gerado pelo banco para montar a sessão do primeiro administrador.
     private static async Task<int> InserirAsync(MySqlConnection conexao, Usuario usuario)
     {
         await using var cmd = new MySqlCommand("""

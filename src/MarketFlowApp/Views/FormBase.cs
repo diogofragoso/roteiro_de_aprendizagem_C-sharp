@@ -1,5 +1,6 @@
 namespace MarketFlowApp.Views;
 
+/// <summary>Padroniza fonte, cor e posição inicial das janelas por herança.</summary>
 public class FormBase : Form
 {
     public FormBase()

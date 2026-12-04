@@ -7,8 +7,10 @@ using MarketFlowApp.Views.Helpers;
 
 namespace MarketFlowApp.Views;
 
+/// <summary>Coordena a edição do carrinho, a prévia de pagamento e a confirmação da venda.</summary>
 public partial class FormCaixa : FormBase
 {
+    // Pendente indica que o caixa ainda precisa obter o resultado definitivo de uma tentativa.
     private enum EstadoCaixa { Editando, Processando, Pendente }
 
     private readonly SessaoUsuario _sessao = null!;
@@ -19,6 +21,7 @@ public partial class FormCaixa : FormBase
     private IFormaPagamento? _formaPendente;
     private decimal _recebidoPendente;
 
+    // InitializeComponent monta os controles e liga os eventos definidos na outra parte da classe, em FormCaixa.Designer.cs.
     public FormCaixa()
     {
         InitializeComponent();
@@ -31,6 +34,7 @@ public partial class FormCaixa : FormBase
         _sessao = sessao;
         _vendas = vendas;
         Text = $"MarketFlow | Caixa de {sessao.Username}";
+        // Cada opção do seletor é um objeto que valida o pagamento e calcula o troco.
         cmbFormaPagamento.DisplayMember = nameof(IFormaPagamento.NomeExibicao);
         cmbFormaPagamento.DataSource = new IFormaPagamento[] { new PagamentoDinheiro(), new PagamentoPixSimulado() };
         AtualizarCarrinho();
@@ -38,6 +42,7 @@ public partial class FormCaixa : FormBase
 
     private void AlterarEstado(EstadoCaixa estado, string mensagem)
     {
+        // O estado controla quais ações ficam disponíveis durante o processamento e a retomada.
         _estado = estado;
         pnlEdicao.Enabled = estado == EstadoCaixa.Editando;
         btnFinalizarVenda.Enabled = estado != EstadoCaixa.Processando && _carrinho.Itens.Count > 0;
@@ -48,6 +53,7 @@ public partial class FormCaixa : FormBase
 
     private void AtualizarCarrinho()
     {
+        // Atualiza a grade e os valores previstos a partir do carrinho em memória.
         dgvCarrinho.DataSource = _carrinho.Itens.ToList();
         lblTotal.Text = $"Total previsto: {_carrinho.Total:C}";
         AtualizarTroco();
@@ -70,6 +76,7 @@ public partial class FormCaixa : FormBase
         }
     }
 
+    // Este manipulador é chamado pelo clique. O await aguarda a busca sem bloquear a thread da interface.
     private async void btnAdicionar_Click(object? sender, EventArgs e)
     {
         AlterarEstado(EstadoCaixa.Processando, "Buscando produto…");
@@ -93,6 +100,7 @@ public partial class FormCaixa : FormBase
         AtualizarCarrinho();
     }
 
+    // Limpa os dados da compra e gera o identificador que será usado pela próxima venda.
     private void LimparVenda()
     {
         _carrinho.Limpar();
@@ -137,12 +145,14 @@ public partial class FormCaixa : FormBase
             confirmada = await _vendas.FinalizarVendaAsync(_sessao, _operacao, _carrinho.Itens,
                 _formaPendente!, _recebidoPendente);
         }
+        // Uma recusa de negócio devolve o carrinho para edição com a mensagem de validação.
         catch (RegraVendaException ex)
         {
             AlterarEstado(EstadoCaixa.Editando, "Revise os dados da venda.");
             ExecutorSeguroUi.MostrarErro(this, ex);
             return;
         }
+        // Sem confirmação do resultado, preserva a tentativa para que o operador possa retomá-la.
         catch (Exception ex)
         {
             Trace.WriteLine($"Falha ao confirmar venda: {ex.GetType().Name}");
@@ -157,6 +167,7 @@ public partial class FormCaixa : FormBase
         txtCodigoProduto.Focus();
     }
 
+    // Impede o fechamento normal enquanto o resultado da venda ainda precisa ser confirmado.
     private void FormCaixa_FormClosing(object? sender, FormClosingEventArgs e)
     {
         if (_estado != EstadoCaixa.Editando)

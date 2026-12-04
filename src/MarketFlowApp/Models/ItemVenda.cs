@@ -1,5 +1,6 @@
 namespace MarketFlowApp.Models;
 
+/// <summary>Guarda o nome e o preço unitário confirmados na venda para preservar o histórico.</summary>
 public sealed class ItemVenda
 {
     public ItemVenda(Produto produto, int quantidade)

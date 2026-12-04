@@ -3,12 +3,14 @@ using MySqlConnector;
 
 namespace MarketFlowApp.Repositories;
 
+/// <summary>Traduz consultas e alterações de produtos em comandos SQL parametrizados.</summary>
 public sealed class ProdutoRepository : IProdutoRepository
 {
     private readonly MySqlDataSource _banco;
 
     public ProdutoRepository(MySqlDataSource banco) => _banco = banco;
 
+    // Converte a linha atual do leitor em Produto. Os índices acompanham a ordem das colunas do SELECT.
     internal static Produto Ler(MySqlDataReader leitor) => new(leitor.GetInt32(0), leitor.GetString(1),
         leitor.GetString(2), leitor.GetDecimal(3), leitor.GetInt32(4), leitor.GetBoolean(5));
 
@@ -22,6 +24,7 @@ public sealed class ProdutoRepository : IProdutoRepository
                OR LOWER(codigo) LIKE LOWER(@busca) ESCAPE '!'
             ORDER BY nome, id LIMIT 200
             """;
+        // Escapa os curingas digitados pelo usuário e adiciona % nas pontas para buscar por trecho.
         string termo = busca.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_");
         cmd.Parameters.AddWithValue("busca", $"%{termo}%");
         var produtos = new List<Produto>();
@@ -31,6 +34,7 @@ public sealed class ProdutoRepository : IProdutoRepository
         return produtos;
     }
 
+    // No caixa, o código deve corresponder exatamente ao valor cadastrado.
     public async Task<Produto?> BuscarCodigoAsync(string codigo)
     {
         await using var conexao = await _banco.OpenConnectionAsync();
@@ -47,6 +51,7 @@ public sealed class ProdutoRepository : IProdutoRepository
     {
         await using var conexao = await _banco.OpenConnectionAsync();
         await using var cmd = conexao.CreateCommand();
+        // Um produto novo recebe os valores padrão de estoque e situação definidos no banco.
         cmd.CommandText = produto.EhNovo
             ? "INSERT INTO produto(codigo, nome, preco) VALUES (@codigo, @nome, @preco)"
             : "UPDATE produto SET codigo = @codigo, nome = @nome, preco = @preco WHERE id = @id AND ativo = 1";
@@ -59,6 +64,7 @@ public sealed class ProdutoRepository : IProdutoRepository
             throw new InvalidOperationException("Produto inexistente ou inativo. Atualize a lista.");
     }
 
+    // Mantém o registro do produto para preservar as referências no histórico.
     public async Task InativarAsync(int id)
     {
         await using var conexao = await _banco.OpenConnectionAsync();
@@ -73,6 +79,8 @@ public sealed class ProdutoRepository : IProdutoRepository
     {
         var movimento = new MovimentoEstoque(id, usuarioId, quantidade, "Reposicao");
         await using var conexao = await _banco.OpenConnectionAsync();
+        // Soma diretamente no banco para lidar com reposições concorrentes. O saldo e a auditoria
+        // são gravados na mesma transação e só ficam definitivos no commit.
         await using var transacao = await conexao.BeginTransactionAsync();
         await using var atualizar = new MySqlCommand("""
             UPDATE produto SET estoque = estoque + @qtd
@@ -86,6 +94,7 @@ public sealed class ProdutoRepository : IProdutoRepository
         await transacao.CommitAsync();
     }
 
+    // Recebe a transação de quem chamou para que o movimento acompanhe a alteração de saldo.
     internal static async Task RegistrarMovimentoAsync(MySqlConnection conexao, MySqlTransaction transacao,
         MovimentoEstoque movimento)
     {

@@ -2,12 +2,14 @@ using MySqlConnector;
 
 namespace MarketFlowApp.Infrastructure;
 
+/// <summary>Cria a fonte de conexões MySQL e traduz falhas comuns para mensagens da interface.</summary>
 public static class BancoDados
 {
     public static MySqlDataSource Criar() => new MySqlDataSourceBuilder(ConfiguracaoBanco.Ler()).Build();
 
     public static async Task TestarConexaoAsync(MySqlDataSource banco)
     {
+        // SELECT 1 testa a comunicação com o banco sem depender das tabelas da aplicação.
         await using var cmd = banco.CreateCommand("SELECT 1");
         await cmd.ExecuteScalarAsync();
     }

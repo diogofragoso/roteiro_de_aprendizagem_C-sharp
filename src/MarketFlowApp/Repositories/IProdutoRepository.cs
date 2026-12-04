@@ -2,6 +2,7 @@ using MarketFlowApp.Models;
 
 namespace MarketFlowApp.Repositories;
 
+/// <summary>Define as operações de persistência de produtos e estoque usadas pelos serviços.</summary>
 public interface IProdutoRepository
 {
     Task<IReadOnlyList<Produto>> ListarAsync(string busca);

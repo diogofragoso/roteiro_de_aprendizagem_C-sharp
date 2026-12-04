@@ -3,6 +3,7 @@ using MarketFlowApp.Repositories;
 
 namespace MarketFlowApp.Verificacoes.Fakes;
 
+/// <summary>Armazena produtos em memória para testar o serviço sem uma conexão MySQL.</summary>
 internal sealed class FakeProdutoRepository : IProdutoRepository
 {
     private readonly Dictionary<int, Produto> _produtos = new();
