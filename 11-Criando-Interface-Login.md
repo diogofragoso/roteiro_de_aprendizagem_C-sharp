@@ -29,9 +29,9 @@ Aplicando na prática os componentes estudados na [Aula 10](10-Componentes-Windo
    ```csharp
    btnEntrar.Click += btnEntrar_Click;
    ```
-2. Em **`Views/FormLogin.cs`**, o Visual Studio cria o método manipulador pronto para você preencher:
+2. Em **`Views/FormLogin.cs`**, o Visual Studio cria o método manipulador pronto para você preencher (com `<Nullable>enable</Nullable>`, use `object? sender`):
    ```csharp
-   private void btnEntrar_Click(object sender, EventArgs e)
+   private void btnEntrar_Click(object? sender, EventArgs e)
    {
        // Executa toda vez que o usuário clicar em Entrar ou apertar Enter!
    }
@@ -86,7 +86,7 @@ public partial class FormLogin : FormBase
         InitializeComponent();
     }
 
-    private void btnEntrar_Click(object sender, EventArgs e)
+    private void btnEntrar_Click(object? sender, EventArgs e)
     {
         // 1. Validação visual:
         //    - Usuário: IsNullOrWhiteSpace barra vazio "" e também só espaços "   ".

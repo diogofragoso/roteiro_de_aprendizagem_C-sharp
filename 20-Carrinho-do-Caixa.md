@@ -244,7 +244,14 @@ public partial class FormCaixa : FormBase
 }
 ```
 
-Em **`Program.cs`**, crie `var vendaService = new VendaService(produtos);` e passe `vendaService` para `new FormCaixa(sessao, vendaService)`.
+Em **`Program.cs`**, logo abaixo de `var produtoService = new ProdutoService(produtos);`, instancie `var vendaService = new VendaService(produtos);` e passe `vendaService` para o ramo do operador de caixa:
+```csharp
+var vendaService = new VendaService(produtos);
+// ... e dentro do while (true):
+using Form janela = sessao.Perfil == PerfilUsuario.Administrador
+    ? new FormMenuAdmin(sessao, produtoService)
+    : new FormCaixa(sessao, vendaService);
+```
 
 ---
 

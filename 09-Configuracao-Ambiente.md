@@ -6,7 +6,7 @@
 | --- | ---: | --- |
 | Retomada | 15 | Comparar aplicativo de console e aplicativo visual Windows Forms (WFA) |
 | Explicação | 30 | IDE, SDK, Runtime, `.sln`, `.csproj`, `partial class`, `InitializeComponent` e `Program.cs` |
-| Construção | 60 | Conferir Visual Studio 2022, criar `MarketFlow` / `MarketFlowApp` e ler os 4 arquivos gerados |
+| Construção | 60 | Conferir Visual Studio 2022, criar `MarketFlow` / `MarketFlowApp` e ler os 5 arquivos gerados |
 | Intervalo | 15 | Pausa |
 | Prática | 60 | Criar as 5 pastas, renomear/mover `FormLogin`, alinhar namespaces e depurar o construtor |
 | Entrega | 30 | Compilar (`Ctrl+Shift+B`), executar (`F5`), gerar cópia limpa e registrar ambiente |
@@ -45,7 +45,17 @@ Use uma pasta de trabalho nova para a sua construção. Mantenha a apostila e o 
 1. No **Visual Studio 2022**, clique em **Criar um novo projeto** e escolha **Solução em branco**. Nomeie a solução `MarketFlow` e escolha a pasta pai da sua área de trabalho. Confirme onde ficou `MarketFlow.sln`.
 2. Crie a pasta `src` ao lado de `MarketFlow.sln`. No Gerenciador de Soluções, clique com o botão direito na solução → **Adicionar → Novo Projeto**.
 3. Escolha **Aplicativo do Windows Forms**, com filtro **C#**. Em **Local**, escolha a pasta `src` e dê ao projeto o nome `MarketFlowApp`. Selecione **.NET 8.0** e clique em **Criar**.
-4. Confirme o caminho `src/MarketFlowApp/MarketFlowApp.csproj`. Adicione [global.json](global.json) ao lado de `MarketFlow.sln` para manter o SDK na faixa 8.0. Antes da Aula 13, adicione as regras abaixo ao `.gitignore` da solução.
+4. Confirme o caminho `src/MarketFlowApp/MarketFlowApp.csproj`. Crie um arquivo `global.json` ao lado de `MarketFlow.sln` (seguindo o modelo [global.json](global.json)) para fixar o SDK na faixa `.NET 8.0`, e adicione também um `.gitignore` na raiz da solução antes da Aula 13:
+
+```json
+{
+  "sdk": {
+    "version": "8.0.100",
+    "rollForward": "latestFeature",
+    "allowPrerelease": false
+  }
+}
+```
 
 ```gitignore
 bin/
@@ -64,7 +74,7 @@ appsettings.local.json
 
 ---
 
-## 3. Dissecando os 4 Arquivos Reais de um Projeto Windows Forms
+## 3. Dissecando os 5 Arquivos Essenciais do Projeto Windows Forms
 
 ![Exemplo do Designer Windows Forms no Visual Studio 2022](assets/vs2022_winforms_designer_1791481183125.jpg)
 
@@ -73,7 +83,7 @@ appsettings.local.json
 - **Caixa de Ferramentas (`Ctrl+Alt+X`):** controles visuais (`Label`, `TextBox`, `Button`, `DataGridView`, etc.) que você arrasta para o Designer.
 - **Janela de Propriedades (`F4`):** aparência, `(Name)`, `Text` e aba de Eventos (ícone de raio ⚡) do controle selecionado.
 
-### Veja por dentro cada um dos 4 arquivos (após organizar nas 5 pastas!)
+### Veja por dentro cada um dos 5 arquivos (após organizar nas 5 pastas!)
 
 #### Arquivo 1: `MarketFlowApp.csproj` (clique duplo no nome do projeto para abrir)
 

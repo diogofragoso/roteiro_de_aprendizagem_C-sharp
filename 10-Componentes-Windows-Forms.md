@@ -216,7 +216,7 @@ private async void btnSalvar_Click(object sender, EventArgs e)
     }
 }
 
-// Forma 2 — Evento via expressão lambda (usado em Views/Ui.cs a partir da Aula 15):
+// Forma 2 — Evento via expressão lambda (prático em laboratórios rápidos em código):
 btnLimpar.Click += (sender, _) =>
 {
     var botaoClicado = (Button)sender!; // Recupera o próprio Button que disparou o clique
@@ -363,7 +363,7 @@ string ObterFormaPagamento()
 Permite escolher uma data pelo calendário visual do Windows, entregando diretamente um objeto **`DateTime`** válido (sem risco de o usuário digitar `"31/02/2026"`).
 
 - **Propriedades principais:** `Format = DateTimePickerFormat.Short` (exibe `dd/MM/aaaa`), `Value` (data/hora selecionada), `MinDate` e `MaxDate`.
-- **Dica crucial para relatórios (usada na Aula 23 — `FormRelatorio`):** `dtpInicio.Value` traz também a hora atual; use **`.Value.Date`** para zerar a hora em `00:00:00`!
+- **Dica crucial para relatórios (usada na Aula 23 — `FormRelatorioVendas`):** `dtpInicio.Value` traz também a hora atual; use **`.Value.Date`** para zerar a hora em `00:00:00`!
 
 ```csharp
 // Exemplo prático: filtro de período com dois DateTimePicker
@@ -392,7 +392,7 @@ lblPeriodo.Text = $"Consultando de {dataInicio:dd/MM/yyyy} até {dataFimInclusiv
 
 ### 2.9 `DataGridView` — A Tabela de Dados (O Coração Visual do CRUD!)
 
-Em quase todo CRUD Windows Forms (`FormProdutos`, `FormCaixa`, `FormRelatorio`), a **`DataGridView`** é o componente que lista os registros vindos da memória ou do banco de dados e permite selecionar uma linha para **Editar**, **Repor** ou **Inativar**.
+Em quase todo CRUD Windows Forms (`FormProdutos`, `FormCaixa`, `FormRelatorioVendas`), a **`DataGridView`** é o componente que lista os registros vindos da memória ou do banco de dados e permite selecionar uma linha para **Editar**, **Repor** ou **Inativar**.
 
 #### Configuração Profissional Obrigatória para CRUD Controlado
 Por padrão, a `DataGridView` permite que o usuário digite direto dentro das células e mostra uma linha vazia extra com `*` no final. Em sistemas comerciais, configuramos estas **6 propriedades** para garantir controle total:
@@ -443,7 +443,7 @@ Arrastar controles soltos em posições fixas `(X, Y)` funciona em telas pequena
 
 | Contêiner / Componente | O que faz na prática? | Quando usar? |
 | --- | --- | --- |
-| **`FlowLayoutPanel`** | Empilha os controles filhos automaticamente na vertical (`TopDown`) ou lado a lado (`LeftToRight`) com rolagem (`AutoScroll = true`). | Telas de cadastro e barras de botões (`Ui.Preparar` e barra `acoes` em `FormProdutos` e `FormCaixa`). |
+| **`FlowLayoutPanel`** | Empilha os controles filhos automaticamente na vertical (`TopDown`) ou lado a lado (`LeftToRight`) com rolagem (`AutoScroll = true`). | Telas rápidas por código e barras horizontais de botões (como `flpAcoes` no laboratório desta aula). |
 | **`Panel`** | Agrupa controles em uma área retangular; pode receber barra de rolagem ou desabilitar todos os filhos de uma vez (`painel.Enabled = false`). | Separar seções da tela e travar a área de edição durante uma operação de banco. |
 | **`GroupBox`** | Igual ao `Panel`, mas desenha uma borda com título no topo e isola grupos de `RadioButton`. | Agrupar opções de pagamento, filtros de relatório ou dados de endereço. |
 | **`TableLayoutPanel`** | Organiza controles em linhas e colunas fixas ou proporcionais (como uma grade CSS). | Formulários responsivos com rótulo à esquerda e campo alinhado à direita. |
@@ -848,7 +848,7 @@ Execute com **`F5`** no Visual Studio 2022 e comprove cada comportamento antes d
 3. **Lista fechada (`ComboBox`):** tente digitar texto livre dentro de `cmbCategoria` → o modo `DropDownList` deve impedir a digitação livre.
 4. **Update via `DataBoundItem`:** clique em **Editar selecionado** sem selecionar nada (deve avisar); depois selecione o Arroz, clique em **Editar selecionado**, mude o preço para `27,00`, desmarque `chkAtivo` e salve → deve atualizar o **mesmo ID `1`** sem duplicar linha!
 5. **Delete com confirmação (`YesNo`):** clique em **Excluir selecionado**, responda **Não** (o item continua na grade); repita respondendo **Sim** (o item some e o resumo volta para `0`).
-6. **Comparação com o MarketFlow:** anote no caderno qual componente do laboratório de hoje você usará em cada tela do supermercado (`FormLogin`, `FormProdutos`, `FormCaixa`, `FormRelatorio`, `FormUsuarios`).
+6. **Comparação com o MarketFlow:** anote no caderno qual componente do laboratório de hoje você usará em cada uma das seis telas do supermercado (`FormLogin`, `FormMenuAdmin`, `FormProdutos`, `FormCaixa`, `FormRelatorioVendas`, `FormUsuarios`).
 
 ---
 
@@ -863,9 +863,10 @@ Execute com **`F5`** no Visual Studio 2022 e comprove cada comportamento antes d
 | Dois grupos de `RadioButton` desmarcam um ao outro | Todos os `RadioButton` foram jogados direto no `Form` em vez de contêineres separados. | Coloque cada grupo exclusivo dentro de seu próprio `GroupBox` ou `Panel`. |
 | Usuário consegue apagar linha ou digitar na `DataGridView` | Propriedades padrão da grade não foram travadas. | Configure `ReadOnly = true`, `AllowUserToAddRows = false` e `AllowUserToDeleteRows = false`. |
 
-[Anterior: Aula 09](09-Configuracao-Ambiente.md) · [Próxima: Aula 11 — Interface de login do MarketFlow](11-Criando-Interface-Login.md) · [Índice](README.md)
+> [!NOTE]
+> **Ponte com o MarketFlow:** o laboratório desta aula é separado da solução `MarketFlow`. No projeto real, todas as 6 janelas ficam na pasta `Views`, herdam de `FormBase` (criada na [Aula 09](09-Configuracao-Ambiente.md)), aplicam os prefixos `lbl`, `txt`, `num`, `cmb`, `dtp`, `dgv` e `btn`, e separam layout visual no `.Designer.cs` dos eventos no arquivo `.cs`.
 
-O laboratório desta aula é separado da solução MarketFlow. No projeto, use a pasta `Views`, herde [FormBase](src/MarketFlowApp/Views/FormBase.cs) e aplique os prefixos `txt`, `num`, `cmb` e `dgv`. Em cada tela do MarketFlow, a configuração fica no Designer e os eventos ficam na classe principal.
+[Anterior: Aula 09](09-Configuracao-Ambiente.md) · [Próxima: Aula 11 — Interface de login do MarketFlow](11-Criando-Interface-Login.md) · [Índice](README.md)
 
 ## Atividades por conceito
 

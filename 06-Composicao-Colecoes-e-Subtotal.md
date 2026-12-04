@@ -319,9 +319,10 @@ No projeto **`Aula06Composicao`**, demonstre e entregue:
 | **Esquecer de validar `null`** | `public ItemDeCompra(Produto p, int q) { Produto = p; }` *(se passarem `null`, explode depois!)* | Valide no construtor: `if (p is null) throw new ArgumentException(...);`. |
 | **Misturar cálculo e tela** | Colocar `Console.WriteLine(total)` dentro de `SomarItens`. | Devolva `return total;` e imprima somente no `Program.cs`. |
 
-[Anterior: Aula 05](05-Construtores-Encapsulamento-e-Excecoes.md) · [Próxima: Aula 07 — Namespaces, interfaces, herança e polimorfismo](07-Namespaces-Interfaces-Heranca-e-Polimorfismo.md) · [Índice](README.md)
+> [!TIP]
+> **Ponte com o MarketFlow:** na [Aula 20](20-Carrinho-do-Caixa.md), `ItemCarrinho` também receberá um `Produto` no construtor (copiando `Codigo`, `Nome` e `Preco` com `Subtotal => Preco * Quantidade`), e `Carrinho` usará composição com uma `List<ItemCarrinho>` privada exposta como somente leitura.
 
-No MarketFlow, [ItemCarrinho](src/MarketFlowApp/Models/ItemCarrinho.cs) também recebe um `Produto` no construtor. Copia o código, o nome e o preço para a linha do carrinho. [Carrinho](src/MarketFlowApp/Models/Carrinho.cs) usa composição para guardar as linhas em uma lista privada, tema retomado na Aula 20.
+[Anterior: Aula 05](05-Construtores-Encapsulamento-e-Excecoes.md) · [Próxima: Aula 07 — Namespaces, interfaces, herança e polimorfismo](07-Namespaces-Interfaces-Heranca-e-Polimorfismo.md) · [Índice](README.md)
 
 ## Atividades por conceito
 

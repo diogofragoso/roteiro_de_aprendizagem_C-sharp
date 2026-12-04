@@ -445,16 +445,85 @@ var vendaService = new VendaService(new VendaRepository(banco), produtos);
 
 ---
 
-## 3. Laboratório em dupla (`A21.01`–`A21.08`)
+## 3. Laboratório Executável de Transação, Idempotência e Concorrência (`A21.01`–`A21.08`)
 
-O formulário da Aula 20 ainda monta apenas o carrinho. Para executar os cenários desta aula antes de criar o botão de finalização, use a suíte do projeto de referência. Abra outro terminal na raiz da apostila, prepare uma **instância MariaDB descartável** em outra porta com os scripts 000 a 003, e defina `MARKETFLOW_DB` nesse terminal para a instância de teste. Rode `dotnet run --project tests/MarketFlowApp.Verificacoes -c Release -- --integracao`. A suíte prepara as contas e os produtos e executa as duas chamadas concorrentes. O banco em que você vem construindo o exercício continua disponível para a Aula 22.
+Na Aula 20 o `FormCaixa` montou o carrinho; o botão visual `btnFinalizarVenda` entrará na Aula 22. Para exercitar **agora mesmo e de forma 100% autônoma** o seu próprio `VendaService` e `VendaRepository` no MySQL do XAMPP:
 
-Para o teste com gatilho, siga o roteiro abaixo em outra base vazia. A suíte exige tabela `usuario` vazia na entrada. Após construir a tela na Aula 22, reproduza a disputa e o snapshot com seu próprio aplicativo.
+1. Crie um **Aplicativo de Console** separado (fora da pasta `src/MarketFlowApp`, como nas Aulas 16 e 20) com `<TargetFramework>net8.0-windows</TargetFramework>` e adicione **Referência de Projeto** ao seu `MarketFlowApp`.
+2. Copie o seu `appsettings.local.json` para a pasta desse console com `<None Update="appsettings.local.json" CopyToOutputDirectory="PreserveNewest" />` no `.csproj` (ou defina `MARKETFLOW_DB` no terminal).
+3. Cole o `Program.cs` abaixo e execute — ele usa as contas que você já criou nas Aulas 14 e 15 sem gravar senhas no código:
 
-1. **Snapshot histórico (`A21.01`):** após confirmar uma venda, altere o nome e o preço do produto como Administrador e comprove no phpMyAdmin (`SELECT * FROM venda_item;`) que os valores históricos não mudaram.
-2. **Idempotência (`A21.03` e `A21.08`):** dispare duas chamadas para `FinalizarVendaAsync` com o **mesmo `Guid`** (inclusive com `Task.WhenAll`) → ambas retornam o **mesmo `Id`** e ocorre apenas **uma** baixa de estoque!
-3. **Disputa pelo último item (`A21.06`):** produto com saldo `1`, dois caixas com `Guid`s distintos → apenas 1 venda confirma, a outra lança `RegraVendaException`, saldo final `0` e zero cabeçalhos órfãos.
-4. **Rollback após escrita (`A21.05`):** siga o gatilho controlado em [VALIDACAO-MANUAL.md](VALIDACAO-MANUAL.md#rollback-de-venda-após-escrita), comprovando que o `INSERT` de cabeçalho, o `INSERT` de item e o `UPDATE` de estoque são integralmente desfeitos quando o movimento de saída falha!
+```csharp
+using MarketFlowApp.Infrastructure;
+using MarketFlowApp.Models;
+using MarketFlowApp.Models.Dtos;
+using MarketFlowApp.Models.Pagamentos;
+using MarketFlowApp.Repositories;
+using MarketFlowApp.Services;
+
+Console.Write("Usuário Administrador: ");
+string userAdmin = Console.ReadLine() ?? "";
+Console.Write("Senha Administrador: ");
+string senhaAdmin = Console.ReadLine() ?? "";
+Console.Write("Usuário Caixa: ");
+string userCaixa = Console.ReadLine() ?? "";
+Console.Write("Senha Caixa: ");
+string senhaCaixa = Console.ReadLine() ?? "";
+
+using var banco = BancoDados.Criar();
+var usuarios = new UsuarioRepository(banco);
+var produtos = new ProdutoRepository(banco);
+var vendas = new VendaRepository(banco);
+var autenticacao = new AutenticacaoService(usuarios);
+var produtoService = new ProdutoService(produtos);
+var vendaService = new VendaService(vendas, produtos);
+
+var admin = await autenticacao.EntrarAsync(userAdmin, senhaAdmin)
+    ?? throw new InvalidOperationException("Credenciais de Administrador inválidas.");
+var caixa = await autenticacao.EntrarAsync(userCaixa, senhaCaixa)
+    ?? throw new InvalidOperationException("Credenciais de Caixa inválidas.");
+
+// Prepara produto exclusivo com 2 unidades em estoque:
+string codigo = "E21-" + Guid.NewGuid().ToString("N")[..8];
+await produtoService.SalvarAsync(admin, 0, codigo, "Café Ensaio Original", 10.00m);
+var produto = await produtos.BuscarCodigoAsync(codigo) ?? throw new Exception("Produto ausente.");
+await produtoService.ReporEstoqueAsync(admin, produto.Id, 2);
+
+var itens = new[] { new ItemCarrinho(await produtos.BuscarCodigoAsync(codigo) ?? produto, 1) };
+var dinheiro = new PagamentoDinheiro();
+var pix = new PagamentoPixSimulado();
+
+// 1. Idempotência concorrente com o MESMO Guid (A21.03 e A21.08):
+Guid mesmaOperacao = Guid.NewGuid();
+var repetidas = await Task.WhenAll(
+    vendaService.FinalizarVendaAsync(caixa, mesmaOperacao, itens, dinheiro, 15.00m),
+    vendaService.FinalizarVendaAsync(caixa, mesmaOperacao, itens, dinheiro, 15.00m));
+Console.WriteLine($"[Idempotência] IDs iguais ({repetidas[0].Id} == {repetidas[1].Id}), Troco: {repetidas[0].Troco:C}");
+
+// 2. Disputa concorrente pela ÚLTIMA unidade com Guids distintos (A21.06):
+async Task<VendaConfirmadaDto?> DisputarUltimaAsync()
+{
+    try { return await vendaService.FinalizarVendaAsync(caixa, Guid.NewGuid(), itens, pix, 10.00m); }
+    catch (RegraVendaException ex) { Console.WriteLine($"[Recusa esperada] {ex.Message}"); return null; }
+}
+var disputa = await Task.WhenAll(DisputarUltimaAsync(), DisputarUltimaAsync());
+int confirmadas = disputa.Count(v => v is not null);
+int saldoFinal = (await produtos.BuscarCodigoAsync(codigo))!.Estoque;
+Console.WriteLine($"[Concorrência] Confirmadas: {confirmadas} (esperado: 1) | Saldo final: {saldoFinal} (esperado: 0)");
+
+// 3. Altera nome e preço atuais para comprovar snapshot em venda_item (A21.01):
+await produtoService.SalvarAsync(admin, produto.Id, codigo, "Café Reajustado", 19.90m);
+Console.WriteLine($"[Snapshot] Confira no phpMyAdmin: SELECT * FROM venda_item WHERE produto_id = {produto.Id}; (permanece R$ 10,00!)");
+```
+
+> [!TIP]
+> **Em laboratório conduzido pelo professor:** o docente também pode executar a suíte completa de integração em uma base MariaDB descartável vazia usando `--integracao` (construída na [Aula 25](25-Testes-e-Publicacao.md)).
+
+Confira e registre os quatro comportamentos obrigatórios no phpMyAdmin e no caderno:
+1. **Snapshot histórico (`A21.01`):** mesmo após alterar o cadastro para `"Café Reajustado"` / `19,90`, `SELECT * FROM venda_item WHERE produto_id = ...;` preserva `"Café Ensaio Original"` e `10.00`.
+2. **Idempotência (`A21.03` e `A21.08`):** duas chamadas concorrentes com o **mesmo `Guid`** retornam o **mesmo `Id`** e baixam apenas **1** unidade (`2 → 1`).
+3. **Disputa pelo último item (`A21.06`):** sobre a unidade restante (`1`), dois `Guid`s distintos resultam em **1 confirmação e 1 `RegraVendaException`**, saldo final `0` e zero cabeçalhos órfãos em `venda`.
+4. **Rollback após escrita (`A21.05`):** aplique temporariamente o gatilho `trg_falha_movimento_venda` de [VALIDACAO-MANUAL.md](VALIDACAO-MANUAL.md#rollback-de-venda-após-escrita) (e remova-o ao concluir com `DROP TRIGGER IF EXISTS trg_falha_movimento_venda;`), comprovando que o `INSERT` de cabeçalho, o `INSERT` de item e o `UPDATE` de estoque são integralmente desfeitos quando o movimento de saída falha!
 
 Registre todas as evidências da [Aula 21 no Caderno de Atividades](ATIVIDADES-POR-CONCEITO.md#aula-21) no [Caderno de Evidências](CADERNO-DE-EVIDENCIAS.md).
 

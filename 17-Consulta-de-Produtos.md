@@ -223,7 +223,15 @@ public partial class FormProdutos : FormBase
        janela.ShowDialog(this);
    }
    ```
-3. Em **`Program.cs`**, crie `var produtos = new ProdutoRepository(banco);` e `var produtoService = new ProdutoService(produtos);`, passando `produtoService` para `new FormMenuAdmin(sessao, produtoService)`.
+3. Em **`Program.cs`**, logo abaixo de `var autenticacao = new AutenticacaoService(usuarios);`, instancie o repositório e o serviço de produtos e passe `produtoService` ao menu administrativo:
+   ```csharp
+   var produtos = new ProdutoRepository(banco);
+   var produtoService = new ProdutoService(produtos);
+   // ... e dentro do while (true):
+   using Form janela = sessao.Perfil == PerfilUsuario.Administrador
+       ? new FormMenuAdmin(sessao, produtoService)
+       : new FormCaixa(sessao);
+   ```
 
 ---
 

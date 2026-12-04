@@ -234,7 +234,7 @@ Preço -R$ 1,00 -> RECUSADO (Preço deve ser positivo.)
 
 Engenharia madura também conhece **os limites** das próprias decisões:
 
-1. **O contrato isola a persistência.** Cada provedor implementa a sintaxe de suas consultas e os detalhes da transação. Confira os comandos MySQL no [guia XAMPP](INTEGRACAO-MYSQL-XAMPP.md) e compare [ProdutoService](src/MarketFlowApp/Services/ProdutoService.cs) com o [contrato IProdutoRepository](src/MarketFlowApp/Repositories/IProdutoRepository.cs).
+1. **O contrato isola a persistência.** Cada provedor implementa a sintaxe de suas consultas e os detalhes da transação. A partir das [Aulas 16](16-Modelo-de-Produtos.md) e [17](17-Consulta-de-Produtos.md), `ProdutoService` dependerá apenas da interface `IProdutoRepository`, enquanto `ProdutoRepository` encapsulará os comandos MySQL do [guia XAMPP](INTEGRACAO-MYSQL-XAMPP.md) (e `FakeProdutoRepository` fará o papel em memória nos testes da [Aula 25](25-Testes-e-Publicacao.md)).
 2. **Fronteira de segurança em aplicativos desktop:** neste curso didático, o Windows Forms conecta diretamente ao banco de dados para focarmos em C#, POO, WFA e SQL sem construir um servidor web ao mesmo tempo. Em sistemas comerciais distribuídos a clientes externos, **credenciais do banco e autorização devem morar em uma API no servidor**, porque qualquer credencial presente na máquina do usuário pode ser extraída localmente.
 
 ---

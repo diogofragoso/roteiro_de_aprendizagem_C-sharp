@@ -523,11 +523,9 @@ Agora que você digitou, compilou e entendeu os 4 exemplos completos acima, orga
 | **Achar que `b = a` cria cópia** | `Produto copia = arroz; copia.Preco = 1m;` (alterou o `arroz` original sem querer!). | Crie uma nova instância com `new Produto { Nome = arroz.Nome, Preco = 1m }`. |
 
 > [!NOTE]
-> **O que ainda falta proteger nas nossas classes?** Repare que hoje nada impede alguém de escrever `arroz.Preco = -50m;` ou `new Produto()` sem nome! Na próxima aula (**Aula 05**), aprenderemos **Construtores, Encapsulamento (`private set`) e Exceções (`throw` / `try-catch`)** para blindar seus objetos contra dados inválidos.
+> **Ponte com o MarketFlow e o que ainda falta proteger:** na [Aula 16](16-Modelo-de-Produtos.md), a entidade `Produto` do projeto real também manterá `Codigo`, `Nome` e `Preco` em cada instância. Repare, porém, que hoje nada impede alguém de escrever `arroz.Preco = -50m;` ou `new Produto()` sem nome! Na próxima aula (**Aula 05**), aprenderemos **Construtores, Encapsulamento (`private set`) e Exceções (`throw` / `try-catch`)** para blindar seus objetos contra dados inválidos.
 
 [Anterior: Aula 03](03-Metodos-Parametros-e-Escopo.md) · [Próxima: Aula 05 — Construtores, encapsulamento e exceções](05-Construtores-Encapsulamento-e-Excecoes.md) · [Índice](README.md)
-
-Compare a classe do exercício com [Produto](src/MarketFlowApp/Models/Produto.cs). A referência mantém `Codigo`, `Nome` e `Preco` em cada instância e acrescenta controles de estado apresentados na Aula 05.
 
 ## Atividades por conceito
 

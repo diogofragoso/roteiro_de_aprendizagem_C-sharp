@@ -380,11 +380,35 @@ No projeto **`Aula07Polimorfismo`**, com `namespace Aula07Polimorfismo;` em todo
 | **`CS7036`** (faltou `: base(...)`) | Herdar de `Aviso` (que exige `titulo`) sem chamar `: base(titulo)`. | Declare `public AvisoUrgente(string titulo) : base(titulo)`. |
 | **`CS0246`** (faltou `using`) | Usar `Apresentador` no `Program.cs` sem `using Aula07Polimorfismo;`. | Adicione `using Aula07Polimorfismo;` na primeira linha de `Program.cs`. |
 
+### Ponte com o MarketFlow (Herança `: base(id)` e Polimorfismo de Pagamento)
+
+Nas [Aulas 14](14-Autenticacao-Segura.md), [16](16-Modelo-de-Produtos.md) e [21](21-Venda-com-Transacao.md), as entidades `Usuario`, `Produto` e `Venda` herdarão `Id` e `EhNovo` de uma classe abstrata `EntidadeBase` via `: base(id)`, e a frente de caixa usará a interface `IFormaPagamento` para cobrar o mesmo total em **Dinheiro** (com troco) ou **PIX simulado** (valor exato). Você já pode experimentar essa mesma ideia de forma 100% autocontida no console desta aula:
+
+```csharp
+IFormaPagamentoSimples[] formas = [new DinheiroSimples(), new PixSimples()];
+foreach (var forma in formas)
+    Console.WriteLine($"{forma.GetType().Name} (10 em 10): troco = {forma.CalcularTroco(10m, 10m):C}");
+// Experimente trocar o segundo argumento para 15m e observe que DinheiroSimples devolve R$ 5,00 enquanto PixSimples lança ArgumentException!
+
+public interface IFormaPagamentoSimples
+{
+    decimal CalcularTroco(decimal total, decimal recebido);
+}
+
+public sealed class DinheiroSimples : IFormaPagamentoSimples
+{
+    public decimal CalcularTroco(decimal total, decimal recebido) =>
+        recebido >= total ? recebido - total : throw new ArgumentException("Valor insuficiente.");
+}
+
+public sealed class PixSimples : IFormaPagamentoSimples
+{
+    public decimal CalcularTroco(decimal total, decimal recebido) =>
+        recebido == total ? 0m : throw new ArgumentException("O PIX exige o valor exato.");
+}
+```
+
 [Anterior: Aula 06](06-Composicao-Colecoes-e-Subtotal.md) · [Próxima: Aula 08 — Arquitetura em camadas e contratos](08-Arquitetura-e-Padroes.md) · [Índice](README.md)
-
-### Ponte com o MarketFlow
-
-Compare o construtor `: base(id)` em [Produto](src/MarketFlowApp/Models/Produto.cs) com a classe [EntidadeBase](src/MarketFlowApp/Models/EntidadeBase.cs). Para experimentar polimorfismo pagando o mesmo total, inclua os arquivos de [Pagamentos](src/MarketFlowApp/Models/Pagamentos) no projeto da aula com suas dependências do domínio. Percorra duas instâncias como `IFormaPagamento` e invoque `CalcularTroco(10m, 10m)`. Em seguida, use 15,00 como valor informado e observe como cada implementação de `ValidarPagamento` reage. O caixa aplicará esse contrato na Aula 22.
 
 ## Atividades por conceito
 

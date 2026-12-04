@@ -364,9 +364,10 @@ No projeto **`Aula05Encapsulamento`**, complete e entregue:
 | **Alterar antes de validar** | `paginasLidas += q; if (q <= 0) throw ...;` | Valide **SEMPRE primeiro** e só altere o campo na última linha! |
 | **`catch { }` vazio** | `try { ... } catch { }` *(esconde o bug!)* | Capture o tipo específico (`catch (ArgumentException erro)`) e trate ou exiba `erro.Message`. |
 
-[Anterior: Aula 04](04-Classes-Objetos-e-Referencias.md) · [Próxima: Aula 06 — Composição, coleções e subtotal](06-Composicao-Colecoes-e-Subtotal.md) · [Índice](README.md)
+> [!TIP]
+> **Ponte com o MarketFlow:** na [Aula 16](16-Modelo-de-Produtos.md), o método `Produto.AtualizarCadastro(codigo, nome, preco)` aplicará exatamente esta regra: valida todos os candidatos primeiro e só atribui `Codigo`, `Nome` e `Preco` nas últimas linhas, preservando o estado anterior se uma edição for inválida.
 
-Na referência, [Produto.AtualizarCadastro](src/MarketFlowApp/Models/Produto.cs) valida antes de atribuir `Codigo`, `Nome` e `Preco`. Use o depurador para prever o estado de um produto após uma edição inválida.
+[Anterior: Aula 04](04-Classes-Objetos-e-Referencias.md) · [Próxima: Aula 06 — Composição, coleções e subtotal](06-Composicao-Colecoes-e-Subtotal.md) · [Índice](README.md)
 
 ## Atividades por conceito
 

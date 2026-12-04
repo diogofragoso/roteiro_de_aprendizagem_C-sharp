@@ -402,7 +402,7 @@ Abra o FormLogin com Shift+F7. Altere o ClientSize para 464 × 356. Deixe usuár
 | `btnTestarConexao` | FormLogin | 222; 225 | 218; 34 | Anchor = Bottom, Left, TabIndex 6 |
 | `lblStatusConexao` | FormLogin | 24; 276 | 416; 62 | Anchor = Bottom, Left, TabIndex 7 |
 
-Vincule os eventos já criados nas Aulas 11 e 13. O teste de conexão agora usa `PrimeiroAcessoAsync` para consultar a tabela de usuários. Um banco vazio oferece a criação da conta. Se outra instância criar a primeira conta durante o cadastro, o bloqueio no repositório preserva uma única conta inicial e a tela volta ao login.
+Vincule (ou mantenha vinculados na aba `⚡`) os três eventos já criados nas Aulas 11 e 13 (`btnEntrar.Click → btnEntrar_Click`, `btnTestarConexao.Click → btnTestarConexao_Click` e `FormLogin.Shown → FormLogin_Shown`). Confirme que `lblConfirmarSenha` e `txtConfirmarSenha` foram soltos **dentro** de `pnlConfirmacao` e que `Anchor = Bottom, Left` foi aplicado aos três controles inferiores: é essa ancoragem que move os botões e o rótulo automaticamente para cima quando `AtualizarModo` encolhe a altura da janela no login comum. O teste de conexão agora usa `PrimeiroAcessoAsync` para consultar a tabela de usuários; um banco vazio oferece a criação da primeira conta e o bloqueio nomeado garante um único administrador inicial mesmo em concorrência.
 
 #### Atualizar `Views/FormLogin.cs`
 ```csharp

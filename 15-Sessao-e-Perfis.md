@@ -51,7 +51,7 @@
 | `Button` | `btnProdutos` | `Location = 24; 70`; `Size = 200; 34`; `Text = Produtos e estoque`; `TabIndex = 1`; `Enabled = False` *(habilitamos na Aula 17!)* | `Click` → `btnProdutos_Click` |
 | `Button` | `btnUsuarios` | `Location = 240; 70`; `Size = 200; 34`; `Text = Usuários`; `TabIndex = 2`; `Enabled = False` *(habilitamos na Aula 24!)* | `Click` → `btnUsuarios_Click` |
 | `Button` | `btnRelatorio` | `Location = 24; 120`; `Size = 200; 34`; `Text = Relatório de vendas`; `TabIndex = 3`; `Enabled = False` *(habilitamos na Aula 23!)* | `Click` → `btnRelatorio_Click` |
-| `Button` | `btnSair` | `Location = 234; 580`; `Location = 24; 185`; `Size = 200; 34`; `Text = Trocar usuário`; `TabIndex = 4` | `Click` → `btnSair_Click` |
+| `Button` | `btnSair` | `Location = 24; 185`; `Size = 200; 34`; `Text = Trocar usuário`; `TabIndex = 4` | `Click` → `btnSair_Click` |
 
 ### Código Completo de `Views/FormMenuAdmin.cs` (Etapa da Aula 15)
 
@@ -105,7 +105,7 @@ public partial class FormMenuAdmin : FormBase
 | Controle | `(Name)` | Propriedades no `F4` | Evento (`⚡`) |
 | --- | --- | --- | --- |
 | `Label` | `lblStatusOperacao` | `Location = 24; 531`; `Size = 802; 37`; `AutoSize = False`; `Text = Frente de caixa pronta (carrinho entra na Aula 20).`; `Anchor = Bottom, Left, Right`; `TabIndex = 1` | *(nenhum)* |
-| `Button` | `btnSair` | `Text = Trocar usuário`; `Anchor = Bottom, Left`; `TabIndex = 3` | `Click` → `btnSair_Click` |
+| `Button` | `btnSair` | `Location = 234; 580`; `Size = 150; 34`; `Text = Trocar usuário`; `Anchor = Bottom, Left`; `TabIndex = 3` | `Click` → `btnSair_Click` |
 
 ### Código Completo de `Views/FormCaixa.cs` (Etapa da Aula 15)
 
@@ -201,9 +201,23 @@ internal static class Program
 ## 5. Preparação da Conta `Caixa` e Testes Obrigatórios (`A15.01`–`A15.04`)
 
 > [!NOTE]
-> **Como criar uma conta de `Caixa` para testar hoje (antes da Aula 24)?**
-> - **Em aula:** o professor prepara a conta com `--preparar-caixa` usando a referência docente ([ensino/README.md](ensino/README.md)).
-> - **Estudando sozinho:** abra um terminal na pasta da referência pronta, que pode ser a cópia desta apostila, e configure nela a mesma conexão da sua solução em construção. Execute `dotnet run --project src/MarketFlowApp -- --preparar-caixa`. Entre com o administrador da Aula 14, escolha o perfil **Caixa**, crie a conta e feche a referência. Volte para sua solução da Aula 15 e entre com a conta criada. Esse modo acessa apenas a tabela `usuario`, já criada na Aula 12.
+> **Como criar sua conta de `Caixa` hoje (antes de construir `FormUsuarios` na Aula 24)?**
+> - **Estudando de forma 100% autônoma (na sua própria solução da Aula 15, sem tocar no Designer):** você já tem `AutenticacaoService.CriarAsync` pronto desde a Aula 14! Para gravar uma conta de operador `Caixa` no seu `marketflow_db`:
+>   1. Temporariamente em `Views/FormMenuAdmin.cs`, receba também `AutenticacaoService autenticacao` no construtor (`private readonly AutenticacaoService _autenticacao = null!;` e `_autenticacao = autenticacao;`, passando `new FormMenuAdmin(sessao, autenticacao)` no `Program.cs`) e adicione este método temporário (trocando `"DefinaSuaSenha6"` por uma senha fictícia de 6+ caracteres escolhida por você):
+>      ```csharp
+>      protected override async void OnShown(EventArgs e)
+>      {
+>          base.OnShown(e);
+>          await MarketFlowApp.Views.Helpers.ExecutorSeguroUi.ExecutarAsync(this, async () =>
+>          {
+>              await _autenticacao.CriarAsync(_sessao, "caixa.lab", "DefinaSuaSenha6", MarketFlowApp.Models.PerfilUsuario.Caixa);
+>              MessageBox.Show(this, "Conta 'caixa.lab' gravada no MySQL! Remova este trecho temporário.", "MarketFlow");
+>          });
+>      }
+>      ```
+>   2. Pressione **`F5`**, entre com seu `Administrador` (a conta `caixa.lab` ficará salva permanentemente na tabela `usuario` do MySQL com hash + salt) e feche o aplicativo.
+>   3. **Restaure imediatamente** `Views/FormMenuAdmin.cs` e `Program.cs` para o código das Seções 2 e 4 (`Ctrl+Z`) antes de prosseguir!
+> - **Em laboratório com professor:** o docente também pode abrir o cadastro inicial pela referência com `--preparar-caixa` ([ensino/README.md](ensino/README.md)).
 
 Execute com **`F5`** e comprove:
 1. **`A15.01`:** conta de `Administrador` abre `FormMenuAdmin`; conta de `Caixa` abre `FormCaixa`.
